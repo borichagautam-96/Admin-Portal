@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% from '_brand.html' import brand with context %}
+
+{% block title %}Sign in · {{ portal_name }}{% endblock %}
+
+{% block content %}
+<!-- Centred sign-in card (always centred on every screen size) -->
+<div class="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6">
+
+  <div class="w-full max-w-md fade-up">
+    <div class="glass p-6 sm:p-8 md:p-10 pop-in">
+
+      <!-- Company emblem + name, with the portal name underneath -->
+      <div class="flex justify-center mb-6">
+        {{ brand(variant='light', size='xl', stack=True) }}
+      </div>
+      <div class="border-t border-gray-100 mb-6"></div>
+
+      {% if auth_mode == 'sso' %}
+        <h2 class="text-2xl font-bold text-gray-900">Windows sign-in</h2>
+        <p class="text-gray-500 text-sm mt-1 mb-6">You are signed in with your company account.</p>
+        <div class="p-4 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800">
+          We couldn't read your Windows identity. Make sure the portal is opened through the company
+          single sign-on (IIS / reverse proxy). Then <a class="underline font-semibold" href="{{ url_for('login') }}">try again</a>.
+        </div>
+      {% else %}
+        <h2 class="text-2xl font-bold text-gray-900 text-center">Welcome back</h2>
+        <p class="text-gray-500 text-sm mt-1 mb-6 text-center">
+          {% if auth_mode == 'ldap' %}Sign in with your company (AD) username and password{% else %}Sign in to continue to your dashboard{% endif %}
+        </p>
+
+        <form method="POST" action="{{ url_for('login') }}" class="space-y-5" id="loginForm">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Username</label>
+            <input name="username" type="text" required autofocus placeholder="e.g. empuser">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+            <div class="relative">
+              <input id="pwd" name="password" type="password" required placeholder="••••••••">
+              <button type="button" onclick="togglePwd()" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 text-xs font-semibold">Show</button>
+            </div>
+          </div>
+          <button type="submit" id="loginBtn" class="btn btn-primary w-full justify-center text-base py-3">
+            <span id="btnText">Sign in</span>
+            <span id="btnSpin" class="spinner hidden"></span>
+          </button>
+        </form>
+
+        {% if auth_mode == 'ldap' %}
+        <p class="mt-6 text-xs text-gray-400 text-center">Accounts are created automatically from Active Directory on first sign-in.</p>
+        {% else %}
+        <div class="mt-7 pt-5 border-t border-gray-100">
+          <p class="text-xs text-gray-400 mb-2 text-center">Demo accounts (local mode) · username / password</p>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <button type="button" onclick="fill('empuser','emp123')" class="demo-login">Employee (T2)</button>
+            <button type="button" onclick="fill('manager1','mgr123')" class="demo-login">DH Manager (T4)</button>
+            <button type="button" onclick="fill('manager2','mgr123')" class="demo-login">DH Manager (T3)</button>
+            <button type="button" onclick="fill('manager3','mgr123')" class="demo-login">DH Manager (T4)</button>
+            <button type="button" onclick="fill('security1','sec123')" class="demo-login demo-login-security">
+              <span class="demo-login-ic">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+              </span>
+              Security Officer
+            </button>
+            <button type="button" onclick="fill('admin','admin123')" class="demo-login demo-login-admin">
+              <span class="demo-login-ic">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-2.82 1.17V21a2 2 0 11-4 0v-.09A1.65 1.65 0 007 19.4l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15H4.5a2 2 0 110-4h.09A1.65 1.65 0 006 9.6l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 0011 4.6V4.5a2 2 0 114 0v.09a1.65 1.65 0 001.17 2.82l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 11h.1a2 2 0 110 4h-.1z"/></svg>
+              </span>
+              Admin
+            </button>
+          </div>
+        </div>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    <p class="text-center text-xs text-slate-500 mt-5">&copy; 2026 {{ org_name }} &middot; {{ portal_name }}</p>
+  </div>
+</div>
+
+<script>
+  function togglePwd(){
+    const p = document.getElementById('pwd');
+    p.type = p.type === 'password' ? 'text' : 'password';
+    event.target.textContent = p.type === 'password' ? 'Show' : 'Hide';
+  }
+  function fill(u, p){
+    document.querySelector('input[name=username]').value = u;
+    document.querySelector('input[name=password]').value = p;
+  }
+  var lf = document.getElementById('loginForm');
+  if (lf) lf.addEventListener('submit', function(){
+    document.getElementById('btnText').textContent = 'Signing in';
+    document.getElementById('btnSpin').classList.remove('hidden');
+    document.getElementById('loginBtn').disabled = true;
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,77 @@
+{% extends 'layout.html' %}
+
+{% block title %}Select Form · {{ portal_name }}{% endblock %}
+{% block page_title %}Apply for a Form{% endblock %}
+
+{% block page %}
+
+<div class="glass p-5 mb-6 fade-up">
+  <p class="text-gray-700">
+    <span class="font-semibold">Step 1 of 2.</span> Choose the form you want to apply for.
+    You'll fill it in on the next screen and submit it for electronic approval — no paper needed.
+  </p>
+</div>
+
+{% set meta = {
+  'laptop_gate_pass': {
+     'device': 'laptop', 'accent': '#2563eb', 'rgb': '37,99,235', 'accent2': '#60a5fa',
+     'tag': 'L&T Employees',
+     'desc': 'Carry a company laptop outside the premises. Filled and approved electronically by your chosen Tier-3+ DH.'},
+  'mobile_emp': {
+     'device': 'mobile', 'accent': '#4f46e5', 'rgb': '79,70,229', 'accent2': '#818cf8',
+     'tag': 'SSC Employees',
+     'desc': 'Permission for employees to bring a mobile phone inside SSC Talegaon. Approved by your chosen Tier-3+ DH.'},
+  'mobile_tpc_nocam': {
+     'device': 'nocam', 'accent': '#0d9488', 'rgb': '13,148,136', 'accent2': '#2dd4bf',
+     'tag': 'Vendors / Contractors',
+     'desc': 'For contractors/vendors to bring a mobile without camera inside SSC Talegaon. Approved by your chosen Tier-3+ DH.'},
+  'mobile_tpc01': {
+     'device': 'mobile', 'accent': '#7c3aed', 'rgb': '124,58,237', 'accent2': '#a78bfa',
+     'tag': 'TPC / Contractors',
+     'desc': 'Permission for contractor (TPC-01) mobile phones. Approved by your chosen Tier-3+ DH.'}
+} %}
+
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 stagger">
+  {% for key, cfg in form_config.items() %}
+  {% set m = meta.get(key, {'device':'mobile','accent':'#2563eb','rgb':'37,99,235','accent2':'#60a5fa','tag':'Form','desc':''}) %}
+  <form method="POST" action="{{ url_for('select_form') }}" class="form-tile"
+        style="--accent:{{ m.accent }}; --accent2:{{ m.accent2 }}; --rgb:{{ m.rgb }}">
+    <input type="hidden" name="form_type" value="{{ key }}">
+    <span class="form-tile__bg" aria-hidden="true"></span>
+    <span class="form-tile__glow" aria-hidden="true"></span>
+    <span class="form-tile__shine" aria-hidden="true"></span>
+
+    <div class="form-tile__body">
+      <div class="form-tile__icon">
+        {% if m.device == 'laptop' %}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/><path d="M6.5 20h11"/>
+        </svg>
+        {% elif m.device == 'nocam' %}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>
+          <path d="M14.5 6.5l-5 5"/><circle cx="12" cy="9" r="3"/>
+        </svg>
+        {% else %}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/><path d="M12 6.5v3"/>
+        </svg>
+        {% endif %}
+        <span class="form-tile__pulse" aria-hidden="true"></span>
+      </div>
+
+      <span class="form-tile__tag">{{ m.tag }}</span>
+      <h3 class="form-tile__title">{{ cfg.title }}</h3>
+      <p class="form-tile__doc mono">{{ cfg.doc_no }}</p>
+      <p class="form-tile__desc">{{ m.desc }}</p>
+
+      <button type="submit" class="btn btn-primary form-tile__cta">
+        Apply Now
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+  </form>
+  {% endfor %}
+</div>
+
+{% endblock %}

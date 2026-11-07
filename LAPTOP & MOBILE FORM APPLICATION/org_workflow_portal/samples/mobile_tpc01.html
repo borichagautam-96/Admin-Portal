@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Permission for Cell Phone – TPC-01 · TPC01-0001</title>
+<link rel="icon" href="/static/img/lt_emblem.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Dancing+Script:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4 portrait; margin: 12mm; }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #e8ebf0; color: #111;
+    font-family: "Times New Roman", Georgia, serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+
+  /* ---- screen toolbar (never printed) ---- */
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px; background: #1e293b; color: #fff;
+    font-family: "Segoe UI", Arial, sans-serif;
+  }
+  .toolbar .spacer { flex: 1; }
+  .toolbar a { color: #cbd5e1; text-decoration: none; font-size: 14px; }
+  .toolbar a:hover { color: #fff; }
+  .toolbar .ref { font-family: "Consolas", monospace; font-size: 13px; color: #93c5fd; }
+  .btn-print {
+    background: #2563eb; color: #fff; border: 0; border-radius: 8px;
+    padding: 8px 16px; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .btn-print:hover { background: #1d4ed8; }
+
+  /* ---- the A4 sheet ---- */
+  .sheet {
+    width: 210mm; min-height: 297mm; margin: 16px auto; padding: 14mm;
+    background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.18);
+  }
+
+  /* ---- letterhead ---- */
+  .lh { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #0b2f66; padding-bottom: 8px; }
+  .lh img { height: 54px; }
+  .lh .org { font-size: 19px; font-weight: 700; color: #0b2f66; line-height: 1.15; }
+  .lh .site { font-size: 13px; color: #333; }
+  .lh .meta { margin-left: auto; text-align: right; font-size: 11px; color: #444; font-family: "Segoe UI", Arial, sans-serif; }
+  .lh .meta .pn { font-weight: 700; color: #0b2f66; }
+
+  .formtitle { text-align: center; font-weight: 700; font-size: 16px; margin: 14px 0 4px; text-decoration: underline; }
+  .formsub { text-align: center; font-size: 13px; margin-bottom: 14px; }
+  .circref { text-align: right; font-size: 12px; margin-top: 8px; font-family: "Segoe UI", Arial, sans-serif; }
+
+  /* ---- value / blank rendering ---- */
+  .blankv { display: inline-block; min-width: 130px; border-bottom: 1px solid #000; }
+  .fillv { display: inline-block; min-width: 60px; border-bottom: 1px solid #000; padding: 0 6px; font-weight: 600; }
+  /* Handwritten-looking electronic signature (the DH's name in a script face) */
+  .sig {
+    font-family: "Dancing Script", "Caveat", "Segoe Script", "Bradley Hand", "Brush Script MT", cursive;
+    font-size: 26px; font-weight: 700; color: #12306a; line-height: 1;
+    display: inline-block; transform: rotate(-2deg); padding: 0 6px;
+  }
+
+  /* ---- laptop table ---- */
+  table.grid { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  table.grid td, table.grid th { border: 1px solid #000; padding: 7px 9px; font-size: 13px; vertical-align: top; }
+  table.grid th { text-align: center; font-weight: 700; background: #f2f4f8; }
+
+  .notes { margin-top: 16px; font-size: 12.5px; }
+  .notes h4 { margin: 0 0 6px; font-size: 12.5px; text-decoration: underline; }
+  .notes ol { margin: 0; padding-left: 20px; }
+
+  /* ---- TPC requisition ---- */
+  .reqline { display: flex; gap: 8px; margin: 10px 0; font-size: 14px; }
+  .reqline .num { width: 30px; }
+  .reqline .lbl { min-width: 240px; }
+  .cert { margin: 14px 0; font-size: 13.5px; line-height: 1.5; }
+  .signrow { display: flex; justify-content: space-between; margin-top: 26px; font-size: 13.5px; }
+  .center { text-align: center; }
+  .b { font-weight: 700; }
+
+  /* ---- approval stamp ---- */
+  .stamp {
+    margin-top: 22px; border: 2px solid #15803d; border-radius: 8px;
+    padding: 12px 14px; font-family: "Segoe UI", Arial, sans-serif;
+    background: #f0fdf4; color: #14532d;
+  }
+  .stamp.st-approved { border-color: #15803d; background: #f0fdf4; color: #14532d; }
+  .stamp.st-rejected { border-color: #b91c1c; background: #fef2f2; color: #7f1d1d; }
+  .stamp.st-returned { border-color: #b45309; background: #fffbeb; color: #78350f; }
+  .stamp.st-pending  { border-color: #2563eb; background: #eff6ff; color: #1e3a8a; }
+  .stamp .t { font-weight: 800; font-size: 15px; }
+  .stamp .m { font-size: 12.5px; margin-top: 4px; }
+
+  .foot { margin-top: 18px; font-size: 11px; color: #666; text-align: center; font-family: "Segoe UI", Arial, sans-serif; }
+
+  /* ---- print ---- */
+  @media print {
+    body { background: #fff; }
+    .no-print { display: none !important; }
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+
+
+
+<div class="toolbar no-print">
+  <a href="/request/4">← Back to request</a>
+  <span class="ref">TPC01-0001</span>
+  <span class="spacer"></span>
+  <button class="btn-print" onclick="window.print()">🖨 Print / Save as PDF</button>
+</div>
+
+<div class="sheet">
+
+  <!-- Letterhead -->
+  <div class="lh">
+    <img src="/static/img/lt_emblem.png" alt="L&T Precision Engineering & Systems">
+    <div>
+      <div class="org">L&amp;T Precision Engineering &amp; Systems</div>
+      <div class="site">Strategic Systems Complex &ndash; Talegaon</div>
+    </div>
+    <div class="meta">
+      <div class="pn">Digital Forms &amp; Approvals Portal</div>
+      <div>Doc Ref: <strong>TPC01-0001</strong></div>
+      <div>Printed: 16-Oct-2026 08:48</div>
+    </div>
+  </div>
+
+  
+  
+    <div class="formtitle">Permission for Cell Phone - SSC Talegaon</div>
+    <div class="formsub">(Refer to Circular 04/19 dated 20 Feb 2019)</div>
+
+    <div style="margin:14px 0; font-size:14px;">
+      <span class="b"><i>Department Name:</i></span> <span class="fillv">SSC Talegaon</span>
+      &nbsp;&nbsp;
+      <span class="b"><i>SSC Talegaon &nbsp;Dep. Code :</i></span> <span class="fillv">TPC</span>
+    </div>
+
+    <table class="grid">
+      <thead>
+        <tr>
+          <th style="width:4%">Ser</th><th>Name</th><th>PS No</th><th>Cadre</th>
+          <th>DH</th><th>Landline No</th><th>Device</th><th>Make</th><th>Model</th><th>Validity</th>
+        </tr>
+      </thead>
+      <tbody>
+        
+        <tr>
+          <td class="center">1</td>
+          <td>Vikas Rao</td>
+          <td>TPC-2001</td>
+          <td>C1</td>
+          <td>Manager One (DH)</td>
+          <td>3310</td>
+          <td>Feature Phone</td>
+          <td>Nokia</td>
+          <td>105</td>
+          <td>3 months</td>
+        </tr>
+        
+        <tr>
+          <td class="center">2</td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+        
+        <tr>
+          <td class="center">3</td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+        
+        <tr>
+          <td class="center">4</td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+        
+        <tr>
+          <td class="center">5</td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+        
+      </tbody>
+    </table>
+
+    <div class="notes">
+      <ol>
+        <li>I have explained all rules/regulations/ instructions as per the ILDC guidelines for bringing mobile phone inside the premises to the above personnel.</li>
+        <li>Use of Smart Phones has/have been permitted for 05 specific cases and they have been briefed / advised :-
+          <ol type="a" style="margin-top:6px;">
+            <li>Not to use cell phone camera in the premises.</li>
+            <li>Not to carry cell phones inside the shop floors.</li>
+            <li>Present the phone for surprise check as and when asked by Security.</li>
+          </ol>
+        </li>
+      </ol>
+    </div>
+
+    <div class="signrow">
+      <div>SSC Talegaon: <span class="b">SSC Talegaon</span></div>
+      <div>Signature : <span class="sig">Manager One (DH)</span></div>
+    </div>
+    <div class="signrow" style="margin-top:14px;">
+      <div>Date: <span class="b">16-Oct-2026</span></div>
+      <div>Dept. Head: <span class="b">Manager One (DH)</span></div>
+    </div>
+
+    <div class="foot">Doc. No: MOBREQ/TPC/2019, R1, Date: 01.04.2026</div>
+
+  
+  
+
+  <!-- Electronic approval record -->
+  
+  <div class="stamp st-approved">
+    
+      <div class="t">✔ APPROVED ELECTRONICALLY</div>
+      <div class="m">Approved by <strong>Manager One (DH)</strong>
+        (Operations · T4)
+        on <strong>16-Oct-2026 08:46</strong>.</div>
+    
+    <div class="m">Initiator: <strong>Employee One</strong> (EMP-1001)
+      · Reference: <strong>TPC01-0001</strong>
+      · Generated by Digital Forms &amp; Approvals Portal.</div>
+  </div>
+
+  <div class="foot">This is a system-generated electronic form. Reference TPC01-0001 · Digital Forms &amp; Approvals Portal · L&amp;T Precision Engineering &amp; Systems</div>
+</div>
+
+</body>
+</html>

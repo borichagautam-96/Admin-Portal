@@ -1,0 +1,162 @@
+{% extends 'layout.html' %}
+
+{% block title %}{{ emp.name }} · Access · {{ portal_name }}{% endblock %}
+{% block page_title %}Employee Access{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('export_employee', user_id=emp.id) }}" class="btn btn-ghost text-sm" title="Download this record as an Excel file">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13l6 6"/><path d="M15 13l-6 6"/></svg>
+  Excel
+</a>
+<a href="{{ url_for('security') }}" class="btn btn-ghost text-sm">← Search</a>
+{% endblock %}
+
+{% block page %}
+
+<!-- Employee header -->
+<div class="glass p-5 mb-5 fade-up">
+  <div class="flex flex-wrap items-start justify-between gap-5">
+    <div class="flex items-center gap-4 min-w-0">
+      <div class="sec-avatar">{{ emp.name[0]|upper }}</div>
+      <div class="min-w-0">
+        <h2 class="text-xl font-extrabold text-gray-900 truncate">{{ emp.name }}</h2>
+        <div class="flex flex-wrap items-center gap-2 mt-1.5 text-sm text-gray-600">
+          <span class="mono">{{ emp.username }}</span>
+          {% if emp.employee_id %}<span>· {{ emp.employee_id }}</span>{% endif %}
+          {% if emp.department %}<span>· {{ emp.department }}</span>{% endif %}
+          {% if emp.tier %}<span class="badge badge-info">{{ emp.tier }}</span>{% endif %}
+          {% if emp.is_security %}<span class="badge badge-security">Security</span>{% endif %}
+          {% if not emp.is_active %}<span class="badge badge-rejected">Inactive</span>{% endif %}
+        </div>
+        {% if emp.email %}<div class="text-xs text-gray-400 mt-1">{{ emp.email }}</div>{% endif %}
+      </div>
+    </div>
+    <div class="flex gap-6">
+      <div class="text-center">
+        <div class="text-xs font-semibold text-gray-500 uppercase">Laptop Passes</div>
+        <div class="text-3xl font-extrabold text-blue-600 metric" data-count="{{ laptop|length }}">0</div>
+      </div>
+      <div class="text-center">
+        <div class="text-xs font-semibold text-gray-500 uppercase">Mobile Perms</div>
+        <div class="text-3xl font-extrabold text-indigo-600 metric" data-count="{{ mobile|length }}">0</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Laptop gate passes -->
+<div class="card mb-5 fade-up">
+  <div class="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between">
+    <h3 class="font-bold text-gray-900 flex items-center gap-2">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
+      Laptop Gate Passes
+    </h3>
+    <span class="text-sm text-gray-500">{{ laptop|length }}</span>
+  </div>
+  {% if laptop %}
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Form No.</th><th>Pass No.</th><th>Asset No.</th><th>Serial No.</th><th>Make / Model</th><th>Valid Upto</th><th>Status</th><th class="text-right">Form</th></tr></thead>
+      <tbody>
+        {% for r in laptop %}
+        {% set d = form_data.get(r.id, {}) %}
+        <tr>
+          <td class="mono text-gray-900">{{ r.ref_display }}</td>
+          <td class="text-gray-700">{{ d.get('pass_no') or '—' }}</td>
+          <td class="mono text-gray-700">{{ d.get('asset_no') or '—' }}</td>
+          <td class="mono text-gray-500 text-sm">{{ d.get('serial_no') or '—' }}</td>
+          <td class="text-gray-700">{{ d.get('make_model') or '—' }}</td>
+          <td class="text-gray-600 text-sm">{{ d.get('valid_upto')|fmtdate or '—' }}</td>
+          <td><span class="badge {{ 'badge-approved' if r.status == 'approved' else 'badge-pending' if r.status == 'pending_authority' else 'badge-rejected' if r.status == 'rejected' else 'badge-returned' }}">{{ status_labels.get(r.status, r.status) }}</span></td>
+          <td class="text-right"><a href="{{ url_for('request_document', request_id=r.id) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline text-sm">View</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="p-8 text-center text-gray-400 text-sm">No laptop gate pass on record.</div>
+  {% endif %}
+</div>
+
+<!-- Mobile permissions -->
+<div class="card mb-5 fade-up">
+  <div class="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between">
+    <h3 class="font-bold text-gray-900 flex items-center gap-2">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+      Mobile Permissions
+    </h3>
+    <span class="text-sm text-gray-500">{{ mobile|length }}</span>
+  </div>
+  {% if mobile %}
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Form No.</th><th>Type</th><th>Person</th><th>Device</th><th>Make / Model</th><th>Number</th><th>Valid Upto / Validity</th><th>Status</th><th class="text-right">Form</th></tr></thead>
+      <tbody>
+        {% for r in mobile %}
+        {% set d = form_data.get(r.id, {}) %}
+        <tr>
+          <td class="mono text-gray-900">{{ r.ref_display }}</td>
+          <td class="text-gray-600 text-sm">{{ form_labels.get(r.form_type, r.form_type) }}</td>
+          <td class="text-gray-700">
+            {{ d.get('row_0_name') or d.get('representative') or '—' }}
+            {% if d.get('row_0_ps_no') %}<span class="text-xs text-gray-400 mono block">{{ d.get('row_0_ps_no') }}</span>{% endif %}
+            {% if d.get('company_name') %}<span class="text-xs text-gray-400 block">{{ d.get('company_name') }}</span>{% endif %}
+          </td>
+          <td class="text-gray-700">{{ d.get('row_0_device') or '—' }}</td>
+          <td class="text-gray-700">
+            {{ (d.get('row_0_make') or '') ~ ' ' ~ (d.get('row_0_model') or '') }}
+            {% if d.get('make_model') %}{{ d.get('make_model') }}{% endif %}
+          </td>
+          <td class="mono text-gray-600 text-sm">{{ d.get('mobile_number') or d.get('row_0_landline') or '—' }}</td>
+          <td class="text-gray-600 text-sm">{{ d.get('row_0_validity') or d.get('valid_upto')|fmtdate or '—' }}</td>
+          <td><span class="badge {{ 'badge-approved' if r.status == 'approved' else 'badge-pending' if r.status == 'pending_authority' else 'badge-rejected' if r.status == 'rejected' else 'badge-returned' }}">{{ status_labels.get(r.status, r.status) }}</span></td>
+          <td class="text-right"><a href="{{ url_for('request_document', request_id=r.id) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline text-sm">View</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="p-8 text-center text-gray-400 text-sm">No mobile permission on record.</div>
+  {% endif %}
+</div>
+
+<!-- Record a check -->
+<div class="card p-4 sm:p-5 mb-5 fade-up">
+  <h3 class="font-bold text-gray-900 mb-3">Record gate verification</h3>
+  <form method="POST" action="{{ url_for('security_check', user_id=emp.id) }}" class="flex flex-col sm:flex-row gap-3">
+    <select name="outcome" class="sm:w-64">
+      <option value="cleared">✔ Cleared — matches the records</option>
+      <option value="flagged">⚑ Flagged — discrepancy found</option>
+    </select>
+    <input type="text" name="note" placeholder="Note (optional)" class="flex-1">
+    <button type="submit" class="btn btn-success justify-center">Save check</button>
+  </form>
+</div>
+
+<!-- History for this employee -->
+<div class="card fade-up">
+  <div class="p-4 sm:p-5 border-b border-gray-100"><h3 class="font-bold text-gray-900">Check history</h3></div>
+  {% if checks %}
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>When</th><th>Officer</th><th>Outcome</th><th>Note</th></tr></thead>
+      <tbody>
+        {% for chk in checks %}
+        <tr>
+          <td class="text-gray-500 text-sm">{{ chk.created_at.strftime('%d %b %Y %H:%M') if chk.created_at else '—' }}</td>
+          <td class="text-gray-700">{{ chk.officer.name if chk.officer else '—' }}</td>
+          <td><span class="badge {{ 'badge-approved' if chk.outcome == 'cleared' else 'badge-rejected' if chk.outcome == 'flagged' else 'badge-info' }}">{{ chk.outcome }}</span></td>
+          <td class="text-gray-500 text-sm">{{ chk.note or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="p-8 text-center text-gray-500">No checks recorded for {{ emp.name }} yet.</div>
+  {% endif %}
+</div>
+
+{% endblock %}

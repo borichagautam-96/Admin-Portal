@@ -1,0 +1,238 @@
+{% extends 'layout.html' %}
+
+{% block title %}Security Console · {{ portal_name }}{% endblock %}
+{% block page_title %}Security Console{% endblock %}
+
+{% block page %}
+
+<!-- Search hero -->
+<div class="glass p-5 sm:p-6 mb-5 fade-up">
+  <div class="flex items-start gap-4">
+    <div class="sec-shield">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>
+      </svg>
+    </div>
+    <div class="min-w-0">
+      <h2 class="text-lg font-extrabold text-gray-900">Employee Access Verification</h2>
+      <p class="text-sm text-gray-600 mt-1">
+        Search an employee to see every <strong>laptop gate pass</strong> and <strong>mobile
+        permission</strong> issued to them, then record the gate check.
+      </p>
+    </div>
+  </div>
+
+  <form method="GET" action="{{ url_for('security') }}" class="mt-4 flex flex-col sm:flex-row gap-3">
+    <input type="text" name="q" value="{{ q }}" autofocus autocomplete="off"
+           class="input flex-1" placeholder="Search by name, employee ID, department or username…">
+    <button type="submit" class="btn btn-primary justify-center">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      Search
+    </button>
+  </form>
+</div>
+
+{% if q %}
+<div class="card mb-5 fade-up">
+  <div class="p-4 sm:p-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+    <h3 class="font-bold text-gray-900">Results for “{{ q }}”</h3>
+    <span class="text-sm text-gray-500">{{ results|length }} match{{ '' if results|length == 1 else 'es' }}</span>
+  </div>
+  {% if results %}
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead>
+        <tr><th>Employee</th><th>Emp ID</th><th>Department</th>
+            <th>Laptop Passes</th><th>Mobile Permissions</th><th>Pending</th>
+            <th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for u in results %}
+        {% set c = counts.get(u.id, {'laptop': 0, 'mobile': 0, 'pending': 0}) %}
+        <tr>
+          <td>
+            <div class="font-semibold text-gray-900">{{ u.name }}</div>
+            <div class="text-xs text-gray-400 mono">{{ u.username }}{% if not u.is_active %} · inactive{% endif %}</div>
+          </td>
+          <td class="mono text-gray-600">{{ u.employee_id or '—' }}</td>
+          <td class="text-gray-600">{{ u.department or '—' }}</td>
+          <td>{% if c.laptop %}<span class="badge badge-approved">{{ c.laptop }} active</span>{% else %}<span class="text-gray-400 text-sm">—</span>{% endif %}</td>
+          <td>{% if c.mobile %}<span class="badge badge-approved">{{ c.mobile }} active</span>{% else %}<span class="text-gray-400 text-sm">—</span>{% endif %}</td>
+          <td>{% if c.pending %}<span class="badge badge-pending">{{ c.pending }}</span>{% else %}<span class="text-gray-400 text-sm">—</span>{% endif %}</td>
+          <td class="text-right whitespace-nowrap">
+            <a href="{{ url_for('security_employee', user_id=u.id) }}" class="btn btn-primary text-sm">View access →</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="p-10 text-center text-gray-500">No employee matched “{{ q }}”.</div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- Permission registry: every issued laptop pass / mobile permission -->
+<div class="card mb-5 fade-up" id="registry">
+  <div class="p-4 sm:p-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h3 class="font-bold text-gray-900">Permission Registry</h3>
+      <p class="text-xs text-gray-400 mt-0.5">All laptop gate passes and mobile permissions on record</p>
+    </div>
+    {% set filters = [
+      ('all', 'All', total_all),
+      ('approved', 'Approved', counts_by_status.get('approved', 0)),
+      ('pending_authority', 'Pending', counts_by_status.get('pending_authority', 0)),
+      ('returned', 'Returned', counts_by_status.get('returned', 0)),
+      ('rejected', 'Rejected', counts_by_status.get('rejected', 0)),
+      ('draft', 'Draft', counts_by_status.get('draft', 0))
+    ] %}
+    <div class="flex flex-wrap gap-1.5">
+      {% for key, label, n in filters %}
+      <a href="{{ url_for('security', status=key) }}" class="reg-chip {{ 'reg-chip-active' if status == key }}">{{ label }} <span class="reg-chip-n">{{ n }}</span></a>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead>
+        <tr><th>Form No.</th><th>Employee</th><th>Type</th><th>Device / Asset</th>
+            <th>Valid Upto</th><th>Status</th><th class="text-right">Form</th></tr>
+      </thead>
+      <tbody>
+        {% for r in registry %}
+        {% set d = registry_data.get(r.id, {}) %}
+        <tr>
+          <td class="mono text-gray-900">{{ r.ref_display }}</td>
+          <td>
+            <a href="{{ url_for('security_employee', user_id=r.user.id) }}" class="font-medium text-gray-900 hover:text-blue-600">{{ r.user.name }}</a>
+            <div class="text-xs text-gray-400 mono">{{ r.user.employee_id or r.user.username }}</div>
+          </td>
+          <td class="text-gray-600 text-sm">{{ form_labels.get(r.form_type, r.form_type) }}</td>
+          <td class="text-gray-700 text-sm">
+            {% if r.form_type == 'laptop_gate_pass' %}
+              {{ d.get('make_model') or '—' }}{% if d.get('asset_no') %} · <span class="mono">{{ d.get('asset_no') }}</span>{% endif %}
+            {% else %}
+              {{ d.get('row_0_device') or d.get('make_model') or '—' }}
+              {% if d.get('mobile_number') %} · <span class="mono">{{ d.get('mobile_number') }}</span>{% endif %}
+            {% endif %}
+          </td>
+          <td class="text-gray-600 text-sm">{{ d.get('valid_upto')|fmtdate or d.get('row_0_validity') or '—' }}</td>
+          <td><span class="badge {{ 'badge-approved' if r.status == 'approved' else 'badge-pending' if r.status == 'pending_authority' else 'badge-rejected' if r.status == 'rejected' else 'badge-returned' if r.status == 'returned' else 'badge-info' }}">{{ status_labels.get(r.status, r.status) }}</span></td>
+          <td class="text-right"><a href="{{ url_for('request_document', request_id=r.id) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline text-sm">View</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-gray-500 py-8">No permissions on record for this filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Validity & expiry countdown (starts on the day the DH approved) -->
+<div class="card mb-5 fade-up" id="validity">
+  <div class="p-4 sm:p-5 border-b border-gray-100">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="font-bold text-gray-900">Validity &amp; Expiry</h3>
+        <p class="text-xs text-gray-400 mt-0.5">Countdown starts on the day the DH approved the permission</p>
+      </div>
+      {% set vfilters = [
+        ('all', 'All', vtotal),
+        ('valid', 'Active', vcounts['valid']),
+        ('expiring', 'Expiring ≤30d', vcounts['expiring']),
+        ('expired', 'Expired', vcounts['expired'])
+      ] %}
+      <div class="flex flex-wrap items-center gap-1.5">
+        {% for key, label, n in vfilters %}
+        <a href="{{ url_for('security', validity=key, status=status) }}" class="reg-chip {{ 'reg-chip-active' if vfilter == key }}">{{ label }} <span class="reg-chip-n">{{ n }}</span></a>
+        {% endfor %}
+        <a href="{{ url_for('export_requests', validity=(vfilter if vfilter != 'all' else None)) }}"
+           class="btn btn-ghost text-sm" title="Download this list as an Excel file">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13l6 6"/><path d="M15 13l-6 6"/></svg>
+          Excel
+        </a>
+      </div>
+    </div>
+    <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+      <span class="font-semibold text-gray-500 uppercase tracking-wide">Expired by category:</span>
+      {% for ft, b in expired_buckets.items() %}
+      <span class="exp-cat-chip">{{ b.prefix }} <strong>{{ b.count }}</strong></span>
+      {% endfor %}
+      {% if not expired_buckets %}<span class="text-gray-400">nothing expired</span>{% endif %}
+      {% if expiring_buckets %}
+      <span class="text-gray-300">|</span>
+      <span class="font-semibold text-gray-500 uppercase tracking-wide">Expiring ≤{{ warning_days }}d:</span>
+      <span class="exp-cat-chip exp-cat-warn">{{ expiring_buckets.values()|map(attribute='count')|sum }}</span>
+      {% endif %}
+      <a href="{{ url_for('security_expiry') }}" class="btn btn-primary text-sm ml-auto">
+        Expiry Report &amp; Email →
+      </a>
+    </div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead>
+        <tr><th>Form No.</th><th>Employee</th><th>Type</th><th>Validity</th>
+            <th>Approved On</th><th>Expires On</th><th>Countdown</th></tr>
+      </thead>
+      <tbody>
+        {% for row in validities %}
+        {% set r = row.req %}{% set v = row.v %}
+        <tr>
+          <td class="mono text-gray-900">{{ r.ref_display }}</td>
+          <td>
+            <a href="{{ url_for('security_employee', user_id=r.user.id) }}" class="font-medium text-gray-900 hover:text-blue-600">{{ r.user.name }}</a>
+            <div class="text-xs text-gray-400 mono">{{ r.user.employee_id or r.user.username }}</div>
+          </td>
+          <td class="text-gray-600 text-sm">{{ form_labels.get(r.form_type, r.form_type) }}</td>
+          <td class="text-gray-700 text-sm">{{ row.duration }}</td>
+          <td class="text-gray-600 text-sm">{{ v.start|fmtdate }}</td>
+          <td class="text-gray-700 text-sm font-medium">{{ v.end|fmtdate }}</td>
+          <td>
+            <span class="valid-badge valid-{{ v.state }}"><span class="valid-dot"></span>{{ v.label }}</span>
+            <div class="text-[11px] text-gray-400 mt-0.5">{{ v.coarse }}{% if v.state == 'valid' %} · ends {{ v.end.strftime('%d %b %Y') }}{% endif %}</div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-gray-500 py-8">No approved permissions to track yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Recent checks -->
+<div class="card fade-up">
+  <div class="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between">
+    <h3 class="font-bold text-gray-900">Recent checks</h3>
+    <span class="text-xs text-gray-400">Each lookup and verification is logged</span>
+  </div>
+  {% if recent %}
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>When</th><th>Officer</th><th>Employee</th><th>Outcome</th><th>Note</th></tr></thead>
+      <tbody>
+        {% for chk in recent %}
+        <tr>
+          <td class="text-gray-500 text-sm">{{ chk.created_at.strftime('%d %b %Y %H:%M') if chk.created_at else '—' }}</td>
+          <td class="text-gray-700">{{ chk.officer.name if chk.officer else '—' }}</td>
+          <td class="text-gray-700">
+            {% if chk.employee %}
+            <a href="{{ url_for('security_employee', user_id=chk.employee.id) }}" class="text-blue-600 hover:underline">{{ chk.employee.name }}</a>
+            {% else %}—{% endif %}
+          </td>
+          <td><span class="badge {{ 'badge-approved' if chk.outcome == 'cleared' else 'badge-rejected' if chk.outcome == 'flagged' else 'badge-info' }}">{{ chk.outcome }}</span></td>
+          <td class="text-gray-500 text-sm">{{ chk.note or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="p-8 text-center text-gray-500">No checks recorded yet.</div>
+  {% endif %}
+</div>
+
+{% endblock %}

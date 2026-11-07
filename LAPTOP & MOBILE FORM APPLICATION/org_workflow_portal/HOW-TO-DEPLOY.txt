@@ -1,0 +1,155 @@
+Digital Forms & Approvals Portal
+================================
+Quick deploy guide (full details in README.md)
+
+WHAT THIS IS
+  A portable Flask web app that digitises 4 approval forms with one electronic
+  DH approval flow, plus a Security Console, Excel export and an expiry / email
+  report. Everything is relative to this folder - NO hard-coded paths.
+  It installs and runs WITHOUT INTERNET: the Python packages are in "wheels" and
+  the whole look of the UI (Tailwind + fonts) is bundled inside "static".
+
+
+  ####################################################################
+  #  THE ONE RULE:  AFTER STARTING, LEAVE THE BLACK WINDOW OPEN.     #
+  #                                                                  #
+  #  The portal runs inside that window. Closing it stops the        #
+  #  portal. Do NOT press CTRL+C in it - Windows then asks           #
+  #  "Terminate batch job (Y/N)?" and answering Y kills the server.  #
+  #  To stop the portal on purpose, just close the window.           #
+  ####################################################################
+
+
+STEP 1 - Install Python
+  Install Python 3.9 or newer for Windows from https://www.python.org/downloads/
+  On the first installer screen, TICK "Add Python to PATH".
+
+STEP 2 - Put this folder somewhere permanent
+  Good:    C:\Apps\org_workflow_portal
+  Also OK: C:\Users\<you>\org_workflow_portal
+  Avoid :  Downloads / Desktop (they get cleaned up).
+
+STEP 3 - Make sure TWO folders came along
+  a) "wheels"   - about 13 MB, 27 files ending in .whl. This is what lets the
+                  portal install Python packages with no internet.
+  b) "static"   - the entire folder. It contains the UI:
+                    static\css\tailwind.build.css  the pre-compiled styling
+                    static\css\style.css           animations + custom design
+                    static\css\fonts.css           the local font rules
+                    static\fonts\*.woff2           Inter / JetBrains Mono / Caveat
+                  If "static" is incomplete the pages open but look plain and
+                  unstyled - no design, no layout.
+
+STEP 4 - Start it
+  Double-click  start_windows.bat
+  It will find Python, install the dependencies (offline from "wheels"), create
+  .env, create the demo logins and start the server. LEAVE THE WINDOW OPEN.
+
+STEP 5 - Open it
+  On this PC :  http://localhost:5000       (try this one first)
+            or  http://127.0.0.1:5000
+  For others :  http://<this-pc-ip>:5000    (the address is printed in the window)
+
+  *** "This site can't be reached" / ERR_CONNECTION_REFUSED ? ***
+      Double-click  diagnose.bat  - it tells you in 10 seconds what is wrong:
+        - port 5000 listening?          (if not, the server is not running)
+        - did the portal answer HTTP?   (if yes, it is only a BROWSER problem)
+      If the portal answers but the browser does not, the browser is sending
+      localhost through the company proxy:
+        - try http://localhost:5000
+        - or: Internet Options - Connections - LAN settings - Advanced -
+          Exceptions: add    127.0.0.1;localhost
+
+  *** The page OPENS but looks plain / unstyled (no colours, no layout) ? ***
+      The "static" folder did not come across completely. Copy the whole
+      "static" folder (with css\tailwind.build.css and css\fonts.css) next to
+      app.py, then press Ctrl+F5 in the browser. This IS fixed in this version:
+      the portal no longer downloads its styling from the internet AND no
+      longer needs JavaScript to look right - the CSS is pre-compiled.
+
+STEP 6 - WANT SAMPLE DATA TO SHOW PEOPLE?  (optional)
+  seed.py creates the logins only. To also fill the portal with example requests
+  - including one EXPIRED and one EXPIRING permission, so the countdown and the
+  Expiry Report have something to show:
+      .venv\Scripts\python.exe seed_demo.py
+  (If .venv was not created, use:  python seed_demo.py)
+  For a clean real start, skip that - you will begin with 0 requests.
+
+STEP 7 - Configure for real use
+  Edit the ".env" file that was created:
+    - Set SECRET_KEY to a new random string.
+    - Set AUTH_MODE and the LDAP_* values to use Active Directory.
+    - Set NOTIFY_BACKEND=email and SMTP_* to turn email on.
+    - List admins in ADMIN_USERS and the security team in SECURITY_USERS.
+    - EXPIRY_WARN_DAYS  : days before expiry treated as "expiring soon" (30).
+    - EXPIRY_ALERT_TO   : extra addresses for the expiry summary.
+
+DEMO LOGINS (local mode - change/remove before real use)
+  admin     / admin123   Administrator (all authority)
+  manager1  / mgr123     DH / approver (Tier 4)
+  manager2  / mgr123     DH / approver (Tier 3)
+  manager3  / mgr123     DH / approver (Tier 4)
+  empuser   / emp123     Employee (Tier 2)
+  employee2 / emp123     Employee (Tier 1)
+  security1 / sec123     Security Officer (Security Console)
+
+"PORT 5000 IS ALREADY IN USE"
+  That means the portal is probably ALREADY running in another window - just open
+  http://localhost:5000. To run a second copy instead, in a Command Prompt here:
+      set PORT=5001
+      start_windows.bat
+
+IF IT SAYS  "Connection to pypi.org timed out"
+  The PC has no internet and the "wheels" folder is missing or does not match
+  your Python. Check, in this order:
+    1. Is there a "wheels" folder (27 .whl files) next to start_windows.bat?
+       If not, copy it across - it is part of this distribution.
+    2. Otherwise ask IT for the proxy and run these two lines, then start again:
+         set HTTP_PROXY=http://proxy.company.com:8080
+         set HTTPS_PROXY=http://proxy.company.com:8080
+    3. Or point pip at your company's package mirror:
+         set PIP_INDEX_URL=https://pypi.company.com/simple
+  The bundled wheels cover Python 3.9-3.13 on Windows 64-bit.
+
+EXCEL EXPORT  ("dump to see")
+  Look for the "Excel" / "Download Excel" buttons:
+    - My Requests / Dashboard  -> your own permissions
+    - Security Console         -> the list you are filtering (valid/expiring/expired)
+    - Employee record          -> that one person's full record
+    - Admin Panel              -> every permission
+    - Expiry Report            -> only expired items, one sheet per category
+
+EMAIL THE EXPIRED ITEMS, BY CATEGORY
+  Security Console -> "Expiry Report & Email" (or Admin Panel -> Expiry Report):
+    - "Email expired list, per category"  -> one digest per form category
+    - "Email each holder"                 -> one notice per person
+  Email is OFF until NOTIFY_BACKEND=email + SMTP_* are set. Until then the page
+  shows a preview of exactly what would be sent and sends nothing.
+
+  To send automatically, schedule the mailer (Task Scheduler -> Create Task):
+    Program   : C:\Apps\org_workflow_portal\.venv\Scripts\python.exe
+    Arguments : expiry_mailer.py --scope expired
+    Start in  : C:\Apps\org_workflow_portal
+  Try it first:  .venv\Scripts\python.exe expiry_mailer.py --dry-run
+
+RUNNING IT ALWAYS-ON (instead of the dev server)
+  In a terminal in this folder:
+      .venv\Scripts\activate
+      pip install waitress        (only this needs internet - or skip it)
+      waitress-serve --host 0.0.0.0 --port 5000 app:app
+  Note: the dev server (start_windows.bat) is fine for a handful of users, but it
+  stops when the window is closed. For always-on use, run it under Task Scheduler
+  at logon, or as a Windows service, with the command above.
+
+DATA & BACKUPS
+  All data lives in:  instance\portal.db
+  Copy that one file to back up everything, or delete it to start empty.
+
+WHAT WAS LEFT OUT OF THIS PACKAGE (rebuilt automatically)
+  instance\      -> database, created on first run
+  .env           -> machine settings, created from .env.example
+  __pycache__\   -> Python cache
+  .venv\         -> virtual environment, created by start_windows.bat
+
+NOTE: this package needs NO internet at all - not for the packages ("wheels")
+and not for the look ("static"). Nothing is loaded from a CDN any more.

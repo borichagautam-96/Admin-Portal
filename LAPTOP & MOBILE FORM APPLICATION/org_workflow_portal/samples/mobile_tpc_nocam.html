@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Requisition to Bring Mobile Without Camera · TPC-0001</title>
+<link rel="icon" href="/static/img/lt_emblem.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Dancing+Script:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4 portrait; margin: 12mm; }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #e8ebf0; color: #111;
+    font-family: "Times New Roman", Georgia, serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+
+  /* ---- screen toolbar (never printed) ---- */
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px; background: #1e293b; color: #fff;
+    font-family: "Segoe UI", Arial, sans-serif;
+  }
+  .toolbar .spacer { flex: 1; }
+  .toolbar a { color: #cbd5e1; text-decoration: none; font-size: 14px; }
+  .toolbar a:hover { color: #fff; }
+  .toolbar .ref { font-family: "Consolas", monospace; font-size: 13px; color: #93c5fd; }
+  .btn-print {
+    background: #2563eb; color: #fff; border: 0; border-radius: 8px;
+    padding: 8px 16px; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .btn-print:hover { background: #1d4ed8; }
+
+  /* ---- the A4 sheet ---- */
+  .sheet {
+    width: 210mm; min-height: 297mm; margin: 16px auto; padding: 14mm;
+    background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.18);
+  }
+
+  /* ---- letterhead ---- */
+  .lh { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #0b2f66; padding-bottom: 8px; }
+  .lh img { height: 54px; }
+  .lh .org { font-size: 19px; font-weight: 700; color: #0b2f66; line-height: 1.15; }
+  .lh .site { font-size: 13px; color: #333; }
+  .lh .meta { margin-left: auto; text-align: right; font-size: 11px; color: #444; font-family: "Segoe UI", Arial, sans-serif; }
+  .lh .meta .pn { font-weight: 700; color: #0b2f66; }
+
+  .formtitle { text-align: center; font-weight: 700; font-size: 16px; margin: 14px 0 4px; text-decoration: underline; }
+  .formsub { text-align: center; font-size: 13px; margin-bottom: 14px; }
+  .circref { text-align: right; font-size: 12px; margin-top: 8px; font-family: "Segoe UI", Arial, sans-serif; }
+
+  /* ---- value / blank rendering ---- */
+  .blankv { display: inline-block; min-width: 130px; border-bottom: 1px solid #000; }
+  .fillv { display: inline-block; min-width: 60px; border-bottom: 1px solid #000; padding: 0 6px; font-weight: 600; }
+  /* Handwritten-looking electronic signature (the DH's name in a script face) */
+  .sig {
+    font-family: "Dancing Script", "Caveat", "Segoe Script", "Bradley Hand", "Brush Script MT", cursive;
+    font-size: 26px; font-weight: 700; color: #12306a; line-height: 1;
+    display: inline-block; transform: rotate(-2deg); padding: 0 6px;
+  }
+
+  /* ---- laptop table ---- */
+  table.grid { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  table.grid td, table.grid th { border: 1px solid #000; padding: 7px 9px; font-size: 13px; vertical-align: top; }
+  table.grid th { text-align: center; font-weight: 700; background: #f2f4f8; }
+
+  .notes { margin-top: 16px; font-size: 12.5px; }
+  .notes h4 { margin: 0 0 6px; font-size: 12.5px; text-decoration: underline; }
+  .notes ol { margin: 0; padding-left: 20px; }
+
+  /* ---- TPC requisition ---- */
+  .reqline { display: flex; gap: 8px; margin: 10px 0; font-size: 14px; }
+  .reqline .num { width: 30px; }
+  .reqline .lbl { min-width: 240px; }
+  .cert { margin: 14px 0; font-size: 13.5px; line-height: 1.5; }
+  .signrow { display: flex; justify-content: space-between; margin-top: 26px; font-size: 13.5px; }
+  .center { text-align: center; }
+  .b { font-weight: 700; }
+
+  /* ---- approval stamp ---- */
+  .stamp {
+    margin-top: 22px; border: 2px solid #15803d; border-radius: 8px;
+    padding: 12px 14px; font-family: "Segoe UI", Arial, sans-serif;
+    background: #f0fdf4; color: #14532d;
+  }
+  .stamp.st-approved { border-color: #15803d; background: #f0fdf4; color: #14532d; }
+  .stamp.st-rejected { border-color: #b91c1c; background: #fef2f2; color: #7f1d1d; }
+  .stamp.st-returned { border-color: #b45309; background: #fffbeb; color: #78350f; }
+  .stamp.st-pending  { border-color: #2563eb; background: #eff6ff; color: #1e3a8a; }
+  .stamp .t { font-weight: 800; font-size: 15px; }
+  .stamp .m { font-size: 12.5px; margin-top: 4px; }
+
+  .foot { margin-top: 18px; font-size: 11px; color: #666; text-align: center; font-family: "Segoe UI", Arial, sans-serif; }
+
+  /* ---- print ---- */
+  @media print {
+    body { background: #fff; }
+    .no-print { display: none !important; }
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+
+
+
+<div class="toolbar no-print">
+  <a href="/request/3">← Back to request</a>
+  <span class="ref">TPC-0001</span>
+  <span class="spacer"></span>
+  <button class="btn-print" onclick="window.print()">🖨 Print / Save as PDF</button>
+</div>
+
+<div class="sheet">
+
+  <!-- Letterhead -->
+  <div class="lh">
+    <img src="/static/img/lt_emblem.png" alt="L&T Precision Engineering & Systems">
+    <div>
+      <div class="org">L&amp;T Precision Engineering &amp; Systems</div>
+      <div class="site">Strategic Systems Complex &ndash; Talegaon</div>
+    </div>
+    <div class="meta">
+      <div class="pn">Digital Forms &amp; Approvals Portal</div>
+      <div>Doc Ref: <strong>TPC-0001</strong></div>
+      <div>Printed: 16-Oct-2026 08:48</div>
+    </div>
+  </div>
+
+  
+  
+    <div class="formtitle">REQUISITION FOR APPROVAL TO BRING MOBILE WITHOUT CAMERA<br>INSIDE SSC TALEGAON PREMISES</div>
+    <div class="formsub">( Refer to circular 04/19 dated 20 Feb 2019)</div>
+
+    <div class="reqline"><span class="num">1.</span><span class="lbl">Company&rsquo;s / Contractor&rsquo;s name :</span> <span class="fillv">ACME Industrial Services</span></div>
+    <div class="reqline"><span class="num">2.</span><span class="lbl">Name of the Representative &nbsp;:</span> <span class="fillv">Vikas Rao</span></div>
+    <div class="reqline"><span class="num">3.</span><span class="lbl">Vendor Code</span> <span class="fillv">VND-4471</span></div>
+    <div class="reqline"><span class="num">4.</span><span class="lbl">Mobile Number</span> <span class="fillv">9876543210</span></div>
+    <div class="reqline"><span class="num">5.</span><span class="lbl">Mobile Instrument Make/model :</span> <span class="fillv">Nokia 105 (no camera)</span></div>
+
+    <div class="cert">
+      I certify that above said mobile is brought into company premises for official use and I will
+      follow all rules/regulations and instructions being issued by SSC Talegaon. I will not take
+      any picture or video in the premises.
+    </div>
+
+    <div class="signrow">
+      <div>Date : <span class="b">16-Oct-2026</span></div>
+      <div>Signature <span class="sig">Employee One</span></div>
+    </div>
+
+    <div class="center b" style="margin-top:20px;">Recommended</div>
+    <div class="signrow" style="margin-top:6px;">
+      <div>Signature <span class="sig">Manager One (DH)</span></div>
+      <div>Name of Initiator <span class="b">Employee One</span></div>
+      <div>Dept <span class="b">Engineering</span></div>
+    </div>
+
+    <div class="center b" style="margin-top:22px; font-size:15px;">APPROVED / NOT APPROVED</div>
+    <div class="center" style="font-size:13px;">(To be approved on Tier 3 and above)</div>
+    <div class="center" style="margin-top:14px;">Signature <span class="sig">Manager One (DH)</span></div>
+    <div class="center" style="margin-top:12px;">Name: <span class="b">Manager One (DH)</span></div>
+
+    <div class="notes" style="margin-top:20px;">
+      <span class="b">Note.</span>
+      <ol type="a" style="margin-top:6px;">
+        <li>Approval to be obtained from Tier 3 and above above.</li>
+        <li>This requisition will be prepared in duplicate and to be submitted to Security Gate as applicable.</li>
+        <li>Validity should not be more than 6 months.</li>
+      </ol>
+    </div>
+
+    <div style="margin-top:18px; font-size:13.5px;">Signature of Security Officer ______________________</div>
+
+    <div class="foot">Doc. No: MOBREQ/TPC/2019, R1, Date: 01.04.2026</div>
+  
+
+  <!-- Electronic approval record -->
+  
+  <div class="stamp st-approved">
+    
+      <div class="t">✔ APPROVED ELECTRONICALLY</div>
+      <div class="m">Approved by <strong>Manager One (DH)</strong>
+        (Operations · T4)
+        on <strong>16-Oct-2026 08:46</strong>.</div>
+    
+    <div class="m">Initiator: <strong>Employee One</strong> (EMP-1001)
+      · Reference: <strong>TPC-0001</strong>
+      · Generated by Digital Forms &amp; Approvals Portal.</div>
+  </div>
+
+  <div class="foot">This is a system-generated electronic form. Reference TPC-0001 · Digital Forms &amp; Approvals Portal · L&amp;T Precision Engineering &amp; Systems</div>
+</div>
+
+</body>
+</html>

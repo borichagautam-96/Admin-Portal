@@ -1,0 +1,163 @@
+{% extends 'layout.html' %}
+
+{% block title %}Admin Panel · {{ portal_name }}{% endblock %}
+{% block page_title %}Admin Panel{% endblock %}
+
+{% block page %}
+
+<!-- Integration: Directory (AD) + Email -->
+<div class="card p-4 sm:p-6 mb-5 fade-up">
+  <h2 class="font-bold text-gray-900 mb-1">Directory &amp; Email Integration</h2>
+  <p class="text-sm text-gray-500 mb-4 max-w-3xl">
+    The portal runs fully offline with local accounts. Point it at your company
+    <strong>Active Directory</strong> and <strong>mail server</strong> from
+    <span class="mono">.env</span> — no code changes. Set
+    <span class="mono">ENABLE_ADMIN_PANEL=0</span> to hide this panel in production
+    (then designate security staff with <span class="mono">SECURITY_USERS</span>).
+  </p>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="integration-tile">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-semibold text-gray-900 flex items-center gap-2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M9 13h.01M9 17h.01M15 9h.01M15 13h.01M15 17h.01"/></svg>
+          Active Directory
+        </span>
+        {% if auth_mode == 'ldap' %}<span class="badge badge-approved">LDAP active</span>
+        {% elif auth_mode == 'sso' %}<span class="badge badge-approved">SSO active</span>
+        {% else %}<span class="badge badge-pending">Local (demo)</span>{% endif %}
+      </div>
+      <p class="text-xs text-gray-500 mt-2">
+        {% if auth_mode == 'ldap' %}
+          Sign-in validated against AD; accounts auto-provision on first login.
+          {% if ldap_configured %}Server configured.{% endif %}
+        {% elif auth_mode == 'sso' %}
+          Trusts the Windows identity (REMOTE_USER) from IIS / the reverse proxy.
+        {% else %}
+          To use AD set <span class="mono">AUTH_MODE=ldap</span> + <span class="mono">LDAP_*</span>;
+          for single sign-on set <span class="mono">AUTH_MODE=sso</span> behind IIS.
+        {% endif %}
+      </p>
+      <div class="text-xs text-gray-400 mt-2">Approver right: Tier {{ approver_min_tier }}+</div>
+    </div>
+
+    <div class="integration-tile">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-semibold text-gray-900 flex items-center gap-2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 7l10 6 10-6"/></svg>
+          Email Notifications
+        </span>
+        {% if email_enabled %}<span class="badge badge-approved">Email enabled</span>
+        {% else %}<span class="badge badge-info">In-app only</span>{% endif %}
+      </div>
+      <p class="text-xs text-gray-500 mt-2">
+        {% if email_enabled %}
+          Workflow emails are sent on submit / resubmit / approve / return / reject.
+        {% else %}
+          People are notified in-app (Approval Tray + banners). To also send email set
+          <span class="mono">NOTIFY_BACKEND=email</span> and the <span class="mono">SMTP_*</span> values.
+        {% endif %}
+      </p>
+      <div class="text-xs text-gray-400 mt-2">Backend: <span class="mono">{{ notify_backend }}</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- Users -->
+<div class="card mb-5 fade-up" id="users">
+  <div class="p-4 sm:p-5 border-b border-gray-100">
+    <div class="flex flex-wrap justify-between items-center gap-2">
+      <h2 class="font-bold text-gray-900">Users ({{ users|length }}{% if uq %} of {{ total_users }}{% endif %})</h2>
+      <span class="text-xs text-gray-400">Security Console access: <strong class="text-indigo-600">{{ security_count }}</strong> granted · search an employee to grant / revoke</span>
+    </div>
+    <form method="GET" action="{{ url_for('admin') }}#users" class="mt-3 flex flex-col sm:flex-row gap-2">
+      <input type="text" name="uq" value="{{ uq }}" autocomplete="off" class="input flex-1"
+             placeholder="Search employee by name, username, employee ID, department or email…">
+      <button type="submit" class="btn btn-primary justify-center">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        Search
+      </button>
+      {% if uq %}<a href="{{ url_for('admin') }}#users" class="btn btn-ghost justify-center">Clear</a>{% endif %}
+    </form>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>User</th><th>Role</th><th>Department</th><th>Tier</th><th>Can Approve</th><th>Security</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td>
+            <div class="font-medium text-gray-900">{{ u.name }}</div>
+            <div class="text-xs text-gray-400 mono">{{ u.username }}{% if u.employee_id %} · {{ u.employee_id }}{% endif %}</div>
+          </td>
+          <td><span class="badge {% if u.role=='admin' or u.is_security %}badge-security{% else %}badge-approved{% endif %}">{{ u.role_label }}</span></td>
+          <td class="text-gray-600">{{ u.department or '—' }}</td>
+          <td class="text-gray-600">{{ u.tier or '—' }}</td>
+          <td>{% if can_approve(u) %}<span class="text-green-600 font-medium">Yes</span>{% else %}<span class="text-gray-400">No</span>{% endif %}</td>
+          <td>{% if u.is_security %}<span class="badge badge-approved">Granted</span>{% else %}<span class="text-gray-400 text-sm">—</span>{% endif %}</td>
+          <td>{% if u.is_active %}<span class="badge badge-approved">Active</span>{% else %}<span class="badge badge-rejected">Inactive</span>{% endif %}</td>
+          <td class="text-right whitespace-nowrap">
+            <form method="POST" action="{{ url_for('admin_toggle_security', user_id=u.id) }}" class="inline mr-3">
+              <button type="submit" class="text-xs font-medium {% if u.is_security %}text-amber-600{% else %}text-indigo-600{% endif %} hover:underline">
+                {{ 'Revoke security' if u.is_security else 'Grant security' }}
+              </button>
+            </form>
+            {% if u.id != session.user_id %}
+            <form method="POST" action="{{ url_for('admin_toggle_user', user_id=u.id) }}" class="inline">
+              <button type="submit" class="text-xs font-medium {% if u.is_active %}text-red-600{% else %}text-green-600{% endif %} hover:underline"
+                      onclick="return confirm('Toggle active status for {{ u.username }}?');">
+                {{ 'Deactivate' if u.is_active else 'Activate' }}
+              </button>
+            </form>
+            {% else %}<span class="text-xs text-gray-400">you</span>{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-gray-500 py-8">No employee matched “{{ uq }}”.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- All requests -->
+<div class="card fade-up" id="requests">
+  <div class="p-4 sm:p-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+    <h2 class="font-bold text-gray-900">All Requests ({{ requests|length }})</h2>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-xs text-gray-400">Full authority — open any pending request to Approve / Return / Reject.</span>
+      <a href="{{ url_for('export_requests') }}" class="btn btn-ghost text-sm" title="Download every permission as an Excel file">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13l6 6"/><path d="M15 13l-6 6"/></svg>
+        Excel
+      </a>
+      <a href="{{ url_for('security_expiry') }}" class="btn btn-primary text-sm">Expiry Report</a>
+    </div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Reference</th><th>Form</th><th>Initiator</th><th>Approver</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+      <tbody>
+        {% for r in requests %}
+        <tr>
+          <td class="mono text-gray-900">{{ r.ref_display }}</td>
+          <td class="text-gray-600">{{ form_labels.get(r.form_type, r.form_type) }}</td>
+          <td class="text-gray-600">{{ r.user.name }}</td>
+          <td class="text-gray-600">{{ r.approver.name if r.approver else '—' }}</td>
+          <td>
+            <span class="badge {% if r.status=='approved' %}badge-approved{% elif r.status=='rejected' %}badge-rejected{% elif r.status=='returned' %}badge-returned{% elif r.status=='pending_authority' %}badge-pending{% else %}badge-info{% endif %}">
+              {{ status_labels.get(r.status, r.status) }}
+            </span>
+          </td>
+          <td class="text-right whitespace-nowrap">
+            <a href="{{ url_for('view_request', request_id=r.id) }}" class="text-blue-600 hover:underline text-xs">{{ 'Review' if r.status == 'pending_authority' else 'Open' }}</a>
+            <a href="{{ url_for('request_document', request_id=r.id) }}" target="_blank" rel="noopener" class="text-gray-500 hover:underline text-xs ml-3">Form</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-gray-500 py-8">No requests yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

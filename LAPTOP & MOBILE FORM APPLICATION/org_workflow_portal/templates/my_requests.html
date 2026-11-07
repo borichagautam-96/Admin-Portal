@@ -1,0 +1,75 @@
+{% extends 'layout.html' %}
+
+{% block title %}My Requests · {{ portal_name }}{% endblock %}
+{% block page_title %}My Requests{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('export_my_requests') }}" class="btn btn-ghost text-sm" title="Download my permissions as an Excel file">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13l6 6"/><path d="M15 13l-6 6"/></svg>
+  Excel
+</a>
+<a href="{{ url_for('select_form') }}" class="btn btn-primary text-sm">+ New</a>
+{% endblock %}
+
+{% block page %}
+<div class="card fade-up">
+  <div class="p-4 sm:p-5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-2">
+    <h2 class="font-bold text-gray-900">All My Applications ({{ requests|length }})</h2>
+    <div class="flex flex-wrap gap-2">
+      <a href="{{ url_for('export_my_requests') }}" class="btn btn-ghost text-sm">Download Excel</a>
+      <a href="{{ url_for('select_form') }}" class="btn btn-primary text-sm">+ New Application</a>
+    </div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead>
+        <tr><th>Reference</th><th>Form</th><th>Status</th><th>Approver</th><th>Validity</th><th>Submitted</th><th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for r in requests %}
+        <tr>
+          <td class="mono text-gray-900">{{ r.ref_display }}</td>
+          <td class="text-gray-600">{{ form_labels.get(r.form_type, r.form_type) }}</td>
+          <td>
+            <span class="badge {% if r.status=='approved' %}badge-approved{% elif r.status=='rejected' %}badge-rejected{% elif r.status=='returned' %}badge-returned{% elif r.status=='pending_authority' %}badge-pending{% else %}badge-info{% endif %}">
+              {{ status_labels.get(r.status, r.status) }}
+            </span>
+          </td>
+          <td class="text-gray-600 text-sm">{{ r.approver.name if r.approver else '—' }}</td>
+          <td>
+            {% set v = validity(r) %}
+            {% if r.status == 'approved' and v %}
+              <span class="valid-badge valid-{{ v.state }}"><span class="valid-dot"></span>{{ v.label }}</span>
+              <div class="text-[11px] text-gray-400 mt-0.5">till {{ v.end|fmtdate }}</div>
+            {% else %}
+              <span class="text-gray-300 text-sm">—</span>
+            {% endif %}
+          </td>
+          <td class="text-gray-500 text-sm">{{ r.submitted_at.strftime('%d %b %Y %H:%M') if r.submitted_at else 'Not submitted' }}</td>
+          <td class="text-right whitespace-nowrap">
+            {% if r.status == 'draft' %}
+              <a href="{{ url_for('fill_form', request_id=r.id) }}" class="text-blue-600 hover:underline text-sm font-medium">Continue</a>
+              <form method="POST" action="{{ url_for('delete_draft', request_id=r.id) }}" class="inline ml-3"
+                    onsubmit="return confirm('Delete this draft permanently?')">
+                <button type="submit" class="text-red-500 hover:underline text-sm">Delete</button>
+              </form>
+            {% elif r.status == 'returned' %}
+              <a href="{{ url_for('fill_form', request_id=r.id) }}" class="text-amber-700 hover:underline text-sm font-semibold">✎ Edit &amp; Resubmit</a>
+              <a href="{{ url_for('view_request', request_id=r.id) }}" class="text-blue-600 hover:underline text-sm ml-3">View</a>
+            {% else %}
+              <a href="{{ url_for('view_request', request_id=r.id) }}" class="text-blue-600 hover:underline text-sm">View details</a>
+              {% if r.status == 'approved' %}
+              <a href="{{ url_for('request_document', request_id=r.id) }}" target="_blank" rel="noopener"
+                 class="text-green-700 hover:underline text-sm ml-3">Form</a>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-gray-500 py-10">No requests yet. <a href="{{ url_for('select_form') }}" class="text-blue-600 hover:underline">Start your first application</a>.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

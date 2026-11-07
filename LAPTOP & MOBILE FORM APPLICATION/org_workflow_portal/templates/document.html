@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ cfg.title }} · {{ req.reference_no }}</title>
+<link rel="icon" href="{{ url_for('static', filename=logo_file, v=asset_version) }}">
+<!-- Fonts are bundled locally so the printed document looks right with no internet. -->
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css', v=asset_version) }}">
+<style>
+  @page { size: A4 portrait; margin: 12mm; }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #e8ebf0; color: #111;
+    font-family: "Times New Roman", Georgia, serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+
+  /* ---- screen toolbar (never printed) ---- */
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    padding: 10px 16px; background: #1e293b; color: #fff;
+    font-family: "Segoe UI", Arial, sans-serif;
+  }
+  .toolbar .spacer { flex: 1; }
+  .toolbar a { color: #cbd5e1; text-decoration: none; font-size: 14px; }
+  .toolbar a:hover { color: #fff; }
+  .toolbar .ref { font-family: "Consolas", monospace; font-size: 13px; color: #93c5fd; }
+  .btn-print {
+    background: #2563eb; color: #fff; border: 0; border-radius: 8px;
+    padding: 8px 16px; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .btn-print:hover { background: #1d4ed8; }
+
+  /* ---- the A4 sheet ---- */
+  .sheet {
+    width: 210mm; min-height: 297mm; margin: 16px auto; padding: 14mm;
+    background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.18);
+  }
+
+  /* ---- screen only: keep the A4 sheet inside ANY window width ----
+     Printing is untouched (the zoom rules are screen-only, and print
+     resets the sheet to the page width). The wrapper also allows a
+     horizontal scroll if a very old browser ignores zoom. */
+  .doc-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  @media screen and (max-width: 880px) { .sheet { zoom: .92; } }
+  @media screen and (max-width: 800px) { .sheet { zoom: .84; } }
+  @media screen and (max-width: 720px) { .sheet { zoom: .76; } }
+  @media screen and (max-width: 640px) { .sheet { zoom: .68; } }
+  @media screen and (max-width: 560px) { .sheet { zoom: .60; } }
+  @media screen and (max-width: 480px) { .sheet { zoom: .52; } }
+  @media screen and (max-width: 420px) { .sheet { zoom: .46; } }
+  @media screen and (max-width: 360px) { .sheet { zoom: .40; } }
+
+  /* ---- letterhead ---- */
+  .lh { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #0b2f66; padding-bottom: 8px; }
+  .lh img { height: 54px; }
+  .lh .org { font-size: 19px; font-weight: 700; color: #0b2f66; line-height: 1.15; }
+  .lh .site { font-size: 13px; color: #333; }
+  .lh .meta { margin-left: auto; text-align: right; font-size: 11px; color: #444; font-family: "Segoe UI", Arial, sans-serif; }
+  .lh .meta .pn { font-weight: 700; color: #0b2f66; }
+
+  .formtitle { text-align: center; font-weight: 700; font-size: 16px; margin: 14px 0 4px; text-decoration: underline; }
+  .formsub { text-align: center; font-size: 13px; margin-bottom: 14px; }
+  .circref { text-align: right; font-size: 12px; margin-top: 8px; font-family: "Segoe UI", Arial, sans-serif; }
+
+  /* ---- value / blank rendering ---- */
+  .blankv { display: inline-block; min-width: 130px; border-bottom: 1px solid #000; }
+  .fillv { display: inline-block; min-width: 60px; border-bottom: 1px solid #000; padding: 0 6px; font-weight: 600; }
+  /* Handwritten-looking electronic signature (the DH's name in a script face) */
+  .sig {
+    font-family: "Dancing Script", "Caveat", "Segoe Script", "Bradley Hand", "Brush Script MT", cursive;
+    font-size: 26px; font-weight: 700; color: #12306a; line-height: 1;
+    display: inline-block; transform: rotate(-2deg); padding: 0 6px;
+  }
+
+  /* ---- laptop table ---- */
+  table.grid { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  table.grid td, table.grid th { border: 1px solid #000; padding: 7px 9px; font-size: 13px; vertical-align: top; }
+  table.grid th { text-align: center; font-weight: 700; background: #f2f4f8; }
+
+  .notes { margin-top: 16px; font-size: 12.5px; }
+  .notes h4 { margin: 0 0 6px; font-size: 12.5px; text-decoration: underline; }
+  .notes ol { margin: 0; padding-left: 20px; }
+
+  /* ---- TPC requisition ---- */
+  .reqline { display: flex; gap: 8px; margin: 10px 0; font-size: 14px; }
+  .reqline .num { width: 30px; }
+  .reqline .lbl { min-width: 240px; }
+  .cert { margin: 14px 0; font-size: 13.5px; line-height: 1.5; }
+  .signrow { display: flex; justify-content: space-between; margin-top: 26px; font-size: 13.5px; }
+  .center { text-align: center; }
+  .b { font-weight: 700; }
+
+  /* ---- approval stamp ---- */
+  .stamp {
+    margin-top: 22px; border: 2px solid #15803d; border-radius: 8px;
+    padding: 12px 14px; font-family: "Segoe UI", Arial, sans-serif;
+    background: #f0fdf4; color: #14532d;
+  }
+  .stamp.st-approved { border-color: #15803d; background: #f0fdf4; color: #14532d; }
+  .stamp.st-rejected { border-color: #b91c1c; background: #fef2f2; color: #7f1d1d; }
+  .stamp.st-returned { border-color: #b45309; background: #fffbeb; color: #78350f; }
+  .stamp.st-pending  { border-color: #2563eb; background: #eff6ff; color: #1e3a8a; }
+  .stamp .t { font-weight: 800; font-size: 15px; }
+  .stamp .m { font-size: 12.5px; margin-top: 4px; }
+
+  .foot { margin-top: 18px; font-size: 11px; color: #666; text-align: center; font-family: "Segoe UI", Arial, sans-serif; }
+
+  /* ---- print ---- */
+  @media print {
+    body { background: #fff; }
+    .no-print { display: none !important; }
+    .doc-scroll { overflow: visible; }
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+
+{% macro paper(x) -%}
+{%- if x -%}<span class="fillv">{{ x }}</span>{%- else -%}<span class="blankv">&nbsp;</span>{%- endif -%}
+{%- endmacro %}
+
+<div class="toolbar no-print">
+  <a href="{{ url_for('view_request', request_id=req.id) }}">← Back to request</a>
+  <span class="ref">{{ req.reference_no }}</span>
+  <span class="spacer"></span>
+  <button class="btn-print" onclick="window.print()">🖨 Print / Save as PDF</button>
+</div>
+
+<div class="doc-scroll">
+<div class="sheet">
+
+  <!-- Letterhead -->
+  <div class="lh">
+    <img src="{{ url_for('static', filename=logo_file) }}" alt="L&T Precision Engineering & Systems">
+    <div>
+      <div class="org">L&amp;T Precision Engineering &amp; Systems</div>
+      <div class="site">Strategic Systems Complex &ndash; Talegaon</div>
+    </div>
+    <div class="meta">
+      <div class="pn">{{ portal_name }}</div>
+      <div>Doc Ref: <strong>{{ req.reference_no }}</strong></div>
+      <div>Printed: {{ generated.strftime('%d-%b-%Y %H:%M') }}</div>
+    </div>
+  </div>
+
+  {# ---------------- 1. LAPTOP GATE PASS ---------------- #}
+  {% if req.form_type == 'laptop_gate_pass' %}
+    <div class="circref">Refer Circular 12 Dated 02 Apr 16</div>
+    <div class="formtitle">Laptop Gate Pass &ndash; SSC Employees</div>
+
+    <table class="grid">
+      <tr>
+        <td colspan="3">Date of Issue : {{ paper(d.get('date_of_issue')|fmtdate) }}
+          &nbsp;&nbsp;&nbsp; Valid Upto - {{ paper(d.get('valid_upto')|fmtdate) }}</td>
+      </tr>
+      <tr>
+        <td style="width:34%"></td>
+        <td colspan="2">Laptop/ Gate Pass No : {{ paper(d.get('pass_no')) }}</td>
+      </tr>
+      <tr>
+        <td>Name<br><br>{{ paper(d.get('name')) }}</td>
+        <td>PS No : {{ paper(d.get('ps_no')) }}</td>
+        <td>Dept Code : {{ paper(d.get('dept_code')) }}</td>
+      </tr>
+      <tr>
+        <td>Inventory/ Asset No<br><br>{{ paper(d.get('asset_no')) }}</td>
+        <td>Laptop Serial No<br><br>{{ paper(d.get('serial_no')) }}</td>
+        <td>Make/ Model<br><br>{{ paper(d.get('make_model')) }}</td>
+      </tr>
+      <tr>
+        <td>Accessories</td>
+        <td colspan="2">
+          1.&nbsp; Power Cable {{ paper(d.get('accessory_power')) }}<br><br>
+          2.&nbsp; Mouse {{ paper(d.get('accessory_mouse')) }}<br><br>
+          3.&nbsp; Other {{ paper(d.get('accessory_other')) }}
+        </td>
+      </tr>
+      <tr>
+        <td>Authorized by</td>
+        <td colspan="2">
+          Signature : <span class="sig">{{ req.approver.name if req.approver and req.status=='approved' else '' }}</span>
+          <br><br>
+          Name &nbsp;&nbsp;: <span class="b">{{ req.approver.name if req.approver else '' }}</span>
+          <br><br>
+          Date &nbsp;&nbsp;&nbsp;: <span class="b">{{ req.decision_at|fmtdate }}</span>
+        </td>
+      </tr>
+    </table>
+
+    <div class="notes">
+      <h4>Notes :</h4>
+      <ol type="a">
+        <li>All gate passes will be authorized only by the Tier 3 and above.</li>
+        <li>A copy to be filled and handed over to Security. Security will issue laminated laptop gate pass to the Individual and retain original copy at Main Gate for records.</li>
+      </ol>
+    </div>
+
+  {# ---------------- 2 & 4. PERMISSION FOR CELL PHONE (EMP / TPC-01) ---------------- #}
+  {% elif req.form_type in ('mobile_emp', 'mobile_tpc01') %}
+    <div class="formtitle">Permission for Cell Phone - SSC Talegaon</div>
+    <div class="formsub">(Refer to Circular 04/19 dated 20 Feb 2019)</div>
+
+    <div style="margin:14px 0; font-size:14px;">
+      <span class="b"><i>Department Name:</i></span> {{ paper(d.get('dept_name')) }}
+      &nbsp;&nbsp;
+      <span class="b"><i>SSC Talegaon &nbsp;Dep. Code :</i></span> {{ paper(d.get('dept_code')) }}
+    </div>
+
+    <table class="grid">
+      <thead>
+        <tr>
+          <th style="width:4%">Ser</th><th>Name</th><th>PS No</th><th>Cadre</th>
+          <th>DH</th><th>Landline No</th><th>Device</th><th>Make</th><th>Model</th><th>Validity</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for i in range(5) %}
+        <tr>
+          <td class="center">{{ i+1 }}</td>
+          <td>{{ rows[i].name }}</td>
+          <td>{{ rows[i].ps_no }}</td>
+          <td>{{ rows[i].cadre }}</td>
+          <td>{{ rows[i].dh }}</td>
+          <td>{{ rows[i].landline }}</td>
+          <td>{{ rows[i].device }}</td>
+          <td>{{ rows[i].make }}</td>
+          <td>{{ rows[i].model }}</td>
+          <td>{{ rows[i].validity }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="notes">
+      <ol>
+        <li>I have explained all rules/regulations/ instructions as per the ILDC guidelines for bringing mobile phone inside the premises to the above personnel.</li>
+        <li>Use of Smart Phones has/have been permitted for 05 specific cases and they have been briefed / advised :-
+          <ol type="a" style="margin-top:6px;">
+            <li>Not to use cell phone camera in the premises.</li>
+            <li>Not to carry cell phones inside the shop floors.</li>
+            <li>Present the phone for surprise check as and when asked by Security.</li>
+          </ol>
+        </li>
+      </ol>
+    </div>
+
+    <div class="signrow">
+      <div>SSC Talegaon: <span class="b">{{ d.get('dept_name') or org_site }}</span></div>
+      <div>Signature : <span class="sig">{{ req.approver.name if req.approver and req.status=='approved' else '' }}</span></div>
+    </div>
+    <div class="signrow" style="margin-top:14px;">
+      <div>Date: <span class="b">{{ req.submitted_at|fmtdate }}</span></div>
+      <div>Dept. Head: <span class="b">{{ req.approver.name if req.approver else '' }}</span></div>
+    </div>
+
+    <div class="foot">Doc. No: {{ cfg.doc_no }}</div>
+
+  {# ---------------- 3. TPC MOBILE WITHOUT CAMERA ---------------- #}
+  {% elif req.form_type == 'mobile_tpc_nocam' %}
+    <div class="formtitle">REQUISITION FOR APPROVAL TO BRING MOBILE WITHOUT CAMERA<br>INSIDE SSC TALEGAON PREMISES</div>
+    <div class="formsub">( Refer to circular 04/19 dated 20 Feb 2019)</div>
+
+    <div class="reqline"><span class="num">1.</span><span class="lbl">Company&rsquo;s / Contractor&rsquo;s name :</span> {{ paper(d.get('company_name')) }}</div>
+    <div class="reqline"><span class="num">2.</span><span class="lbl">Name of the Representative &nbsp;:</span> {{ paper(d.get('representative')) }}</div>
+    <div class="reqline"><span class="num">3.</span><span class="lbl">Vendor Code</span> {{ paper(d.get('vendor_code')) }}</div>
+    <div class="reqline"><span class="num">4.</span><span class="lbl">Mobile Number</span> {{ paper(d.get('mobile_number')) }}</div>
+    <div class="reqline"><span class="num">5.</span><span class="lbl">Mobile Instrument Make/model :</span> {{ paper(d.get('make_model')) }}</div>
+
+    <div class="cert">
+      I certify that above said mobile is brought into company premises for official use and I will
+      follow all rules/regulations and instructions being issued by SSC Talegaon. I will not take
+      any picture or video in the premises.
+    </div>
+
+    <div class="signrow">
+      <div>Date : <span class="b">{{ req.submitted_at|fmtdate }}</span></div>
+      <div>Signature <span class="sig">{{ req.user.name }}</span></div>
+    </div>
+
+    <div class="center b" style="margin-top:20px;">Recommended</div>
+    <div class="signrow" style="margin-top:6px;">
+      <div>Signature <span class="sig">{{ req.approver.name if req.approver and req.status=='approved' else '' }}</span></div>
+      <div>Name of Initiator <span class="b">{{ req.user.name }}</span></div>
+      <div>Dept <span class="b">{{ req.user.department or '' }}</span></div>
+    </div>
+
+    <div class="center b" style="margin-top:22px; font-size:15px;">APPROVED / NOT APPROVED</div>
+    <div class="center" style="font-size:13px;">(To be approved on Tier 3 and above)</div>
+    <div class="center" style="margin-top:14px;">Signature <span class="sig">{{ req.approver.name if req.approver and req.status=='approved' else '' }}</span></div>
+    <div class="center" style="margin-top:12px;">Name: <span class="b">{{ req.approver.name if req.approver else '' }}</span></div>
+
+    <div class="notes" style="margin-top:20px;">
+      <span class="b">Note.</span>
+      <ol type="a" style="margin-top:6px;">
+        <li>Approval to be obtained from Tier 3 and above above.</li>
+        <li>This requisition will be prepared in duplicate and to be submitted to Security Gate as applicable.</li>
+        <li>Validity should not be more than 6 months.</li>
+      </ol>
+    </div>
+
+    <div style="margin-top:18px; font-size:13.5px;">Signature of Security Officer ______________________</div>
+
+    <div class="foot">Doc. No: {{ cfg.doc_no }}</div>
+  {% endif %}
+
+  <!-- Electronic approval record -->
+  {% set st = req.status %}
+  <div class="stamp st-{{ st }}">
+    {% if st == 'approved' %}
+      <div class="t">✔ APPROVED ELECTRONICALLY</div>
+      <div class="m">Approved by <strong>{{ req.approver.name if req.approver else '—' }}</strong>
+        {% if req.approver %}({{ req.approver.department or 'N/A' }} · {{ req.approver.tier }}){% endif %}
+        on <strong>{{ req.decision_at.strftime('%d-%b-%Y %H:%M') if req.decision_at else '' }}</strong>.</div>
+      {% set v = validity(req) %}
+      {% if v %}
+      <div class="m" style="margin-top:4px">Valid from <strong>{{ v.start.strftime('%d-%b-%Y') }}</strong>
+        to <strong>{{ v.end.strftime('%d-%b-%Y') }}</strong> &nbsp;·&nbsp; {{ v.label }}</div>
+      {% endif %}
+    {% elif st == 'rejected' %}
+      <div class="t">✘ REJECTED</div>
+      <div class="m">Rejected by <strong>{{ req.approver.name if req.approver else '—' }}</strong>
+        on <strong>{{ req.decision_at.strftime('%d-%b-%Y %H:%M') if req.decision_at else '' }}</strong>.</div>
+    {% elif st == 'returned' %}
+      <div class="t">↩ RETURNED FOR CORRECTION</div>
+      <div class="m">Returned by <strong>{{ req.approver.name if req.approver else '—' }}</strong>
+        on <strong>{{ req.decision_at.strftime('%d-%b-%Y %H:%M') if req.decision_at else '' }}</strong>.</div>
+    {% else %}
+      <div class="t">⏳ PENDING DH APPROVAL</div>
+      <div class="m">Awaiting approval from <strong>{{ req.approver.name if req.approver else '—' }}</strong>.</div>
+    {% endif %}
+    <div class="m">Initiator: <strong>{{ req.user.name }}</strong> ({{ req.user.employee_id or '—' }})
+      · Reference: <strong>{{ req.reference_no }}</strong>
+      · Generated by {{ portal_name }}.</div>
+  </div>
+
+  <div class="foot">This is a system-generated electronic form. Reference {{ req.reference_no }} · {{ portal_name }} · {{ org_name }}</div>
+</div><!-- /.sheet -->
+</div><!-- /.doc-scroll -->
+
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b2f66">
+<title>{% block title %}{{ portal_name }}{% endblock %}</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename=logo_file, v=asset_version) }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename=logo_file, v=asset_version) }}">
+<meta name="description" content="L&amp;T Precision Engineering &amp; Systems — digital form submission and approval portal.">
+<!-- Styling is PRE-COMPILED into static/css/tailwind.build.css.
+     It needs no CDN, no internet and no JavaScript, so the portal looks
+     identical on every browser (including locked-down corporate ones).
+     Order matters: utilities load last so they can override custom classes,
+     exactly as they did when the Tailwind CDN injected its stylesheet. -->
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css', v=asset_version) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_version) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind.build.css', v=asset_version) }}">
+{% block extra_head %}{% endblock %}
+</head>
+<body>
+
+<!-- Animated aurora background -->
+<div class="aurora" aria-hidden="true">
+  <span></span><span></span><span></span><span></span><span></span>
+</div>
+<div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
+<canvas id="particles" aria-hidden="true"></canvas>
+
+<!-- Toast container -->
+<div class="toast-wrap" id="toastWrap">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <div class="toast {{ category if category in ['success','danger','warning','info'] else 'info' }}" data-autohide="1">
+        <span class="badge-dot" style="margin-top:.45rem;background:{% if category=='success' %}#10b981{% elif category=='danger' %}#ef4444{% elif category=='warning' %}#f59e0b{% else %}#3b82f6{% endif %}"></span>
+        <div class="flex-1">{{ message }}</div>
+      </div>
+    {% endfor %}
+  {% endwith %}
+</div>
+
+{% block content %}{% endblock %}
+
+<script src="{{ url_for('static', filename='js/app.js', v=asset_version) }}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

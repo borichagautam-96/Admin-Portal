@@ -1,0 +1,21 @@
+{# ------------------------------------------------------------------
+   Reusable brand lockup: crisp L&T emblem + typeset organization name
+   (theme font — never a cropped bitmap) + portal name underneath.
+
+   Usage:  {% from '_brand.html' import brand %}
+           {{ brand(variant='dark', size='md') }}
+   variant: light | dark      size: sm | md | lg | xl
+   stack:   true for centered (logo on top of the text)
+   portal:  false to hide the portal line
+------------------------------------------------------------------- #}
+{% macro brand(variant='light', size='md', stack=False, portal=True) %}
+<div class="brandlock brandlock-{{ size }} brandlock-{{ variant }}{% if stack %} brandlock-stack{% endif %}">
+  <span class="brandlock__mark">
+    <img src="{{ url_for('static', filename=logo_file) }}" alt="{{ org_name }} emblem">
+  </span>
+  <span class="brandlock__text">
+    <span class="brandlock__org">{{ org_name }}</span>
+    {% if portal %}<span class="brandlock__portal">{{ portal_name }}</span>{% endif %}
+  </span>
+</div>
+{% endmacro %}

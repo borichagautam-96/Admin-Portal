@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local config & data (keep these out of a repo so the app stays portable)
+.env
+instance/*.db
+*.log
+
+# OS
+Thumbs.db
+.DS_Store

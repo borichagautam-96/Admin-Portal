@@ -1,0 +1,10 @@
+# secrets, data and logs never go into source control or a release package
+.env
+*.db
+*.db-journal
+*.log
+data/
+certs/
+__pycache__/
+*.pyc
+.claude/

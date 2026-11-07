@@ -1,0 +1,156 @@
+{% extends 'layout.html' %}
+
+{% block title %}Dashboard · {{ portal_name }}{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block page %}
+
+{% if can_verify and user.role != 'admin' %}
+<div class="card mb-5 fade-up" style="border:1px solid #c7d2fe;background:linear-gradient(135deg,#eef2ff,#f5f3ff)">
+  <div class="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="sec-shield sec-shield-sm">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>
+        </svg>
+      </div>
+      <div>
+        <h3 class="font-bold text-gray-900">Security Console</h3>
+        <p class="text-sm text-gray-600">Search an employee to check their laptop / mobile access and record the gate check.</p>
+      </div>
+    </div>
+    <a href="{{ url_for('security') }}" class="btn btn-primary text-sm">Open Security Console →</a>
+  </div>
+</div>
+{% endif %}
+
+{% if can_approve(user) %}
+  <!-- ============ Approver view ============ -->
+  <div class="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 mb-5 stagger">
+    <div class="card p-4 sm:p-5">
+      <div class="text-xs font-semibold text-gray-500 uppercase">Awaiting You</div>
+      <div class="metric text-3xl font-extrabold text-blue-600 mt-1" data-count="{{ pending|length }}">0</div>
+    </div>
+    <div class="card p-4 sm:p-5">
+      <div class="text-xs font-semibold text-gray-500 uppercase">My Requests</div>
+      <div class="metric text-3xl font-extrabold text-gray-800 mt-1" data-count="{{ requests|length }}">0</div>
+    </div>
+    <div class="card p-4 sm:p-5 col-span-2 md:col-span-1">
+      <div class="text-xs font-semibold text-gray-500 uppercase">Approved by Me</div>
+      <div class="metric text-3xl font-extrabold text-green-600 mt-1"
+           data-count="{{ requests|selectattr('status','eq','approved')|list|length }}">0</div>
+    </div>
+  </div>
+
+  <div class="card mb-6 fade-up">
+    <div class="p-4 sm:p-5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-2">
+      <h2 class="font-bold text-gray-900">Requests Awaiting Your Approval</h2>
+      <a href="{{ url_for('approval_queue') }}" class="btn btn-primary text-sm">Open Approval Tray →</a>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead><tr><th>Reference</th><th>Form</th><th>Submitted By</th><th>Submitted</th><th class="text-right">Action</th></tr></thead>
+        <tbody>
+          {% for r in pending %}
+          <tr>
+            <td class="mono text-gray-900">{{ r.reference_no }}</td>
+            <td class="text-gray-600">{{ form_labels.get(r.form_type, r.form_type) }}</td>
+            <td class="text-gray-600">{{ r.user.name }} <span class="text-gray-400">({{ r.user.employee_id }})</span></td>
+            <td class="text-gray-500 text-sm">{{ r.submitted_at.strftime('%d %b %Y %H:%M') if r.submitted_at else '-' }}</td>
+            <td class="text-right"><a href="{{ url_for('view_request', request_id=r.id) }}" class="btn btn-primary text-xs">Review</a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="text-center text-gray-500 py-10">Nothing awaiting you. You're all caught up ✓</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% else %}
+  <!-- ============ Employee view ============ -->
+  {% set returned = requests|selectattr('status','eq','returned')|list %}
+  {% if returned %}
+  <div class="card mb-5 fade-up" style="border:2px solid #fcd34d;background:#fffbeb">
+    <div class="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="font-bold text-amber-800">↩ {{ returned|length }} request(s) returned for correction</h3>
+        <p class="text-sm text-amber-700 mt-1">Your DH returned these — open one, correct it and resubmit.</p>
+      </div>
+      <a href="{{ url_for('my_requests') }}" class="btn btn-warn text-sm">Open My Requests →</a>
+    </div>
+  </div>
+  {% endif %}
+  <div class="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 mb-5 stagger">
+    <div class="card p-4 sm:p-5">
+      <div class="text-xs font-semibold text-gray-500 uppercase">Total Requests</div>
+      <div class="metric text-3xl font-extrabold text-blue-600 mt-1" data-count="{{ requests|length }}">0</div>
+    </div>
+    <div class="card p-4 sm:p-5">
+      <div class="text-xs font-semibold text-gray-500 uppercase">In Progress</div>
+      <div class="metric text-3xl font-extrabold text-amber-500 mt-1"
+           data-count="{{ (requests|selectattr('status','eq','pending_authority')|list|length) + (requests|selectattr('status','eq','returned')|list|length) + (requests|selectattr('status','eq','draft')|list|length) }}">0</div>
+    </div>
+    <div class="card p-4 sm:p-5 col-span-2 md:col-span-1">
+      <div class="text-xs font-semibold text-gray-500 uppercase">Approved</div>
+      <div class="metric text-3xl font-extrabold text-green-600 mt-1"
+           data-count="{{ requests|selectattr('status','eq','approved')|list|length }}">0</div>
+    </div>
+  </div>
+{% endif %}
+
+<!-- ============ My requests (everyone) ============ -->
+<div class="card fade-up">
+  <div class="p-4 sm:p-5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-2">
+    <h2 class="font-bold text-gray-900">My Requests</h2>
+    <div class="flex flex-wrap gap-2">
+      <a href="{{ url_for('export_my_requests') }}" class="btn btn-ghost text-sm">Download Excel</a>
+      <a href="{{ url_for('select_form') }}" class="btn btn-primary text-sm">+ New Application</a>
+    </div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Reference</th><th>Form</th><th>Status</th><th>Approver</th><th>Validity</th><th>Updated</th><th class="text-right">Action</th></tr></thead>
+      <tbody>
+        {% for r in requests %}
+        <tr>
+          <td class="mono text-gray-900">{{ r.ref_display }}</td>
+          <td class="text-gray-600">{{ form_labels.get(r.form_type, r.form_type) }}</td>
+          <td>
+            <span class="badge {% if r.status=='approved' %}badge-approved{% elif r.status=='rejected' %}badge-rejected{% elif r.status=='returned' %}badge-returned{% elif r.status=='pending_authority' %}badge-pending{% else %}badge-info{% endif %}">
+              {{ status_labels.get(r.status, r.status) }}
+            </span>
+          </td>
+          <td class="text-gray-600 text-sm">{{ r.approver.name if r.approver else '—' }}</td>
+          <td>
+            {% set v = validity(r) %}
+            {% if r.status == 'approved' and v %}
+              <span class="valid-badge valid-{{ v.state }}"><span class="valid-dot"></span>{{ v.label }}</span>
+              <div class="text-[11px] text-gray-400 mt-0.5">till {{ v.end|fmtdate }}</div>
+            {% else %}
+              <span class="text-gray-300 text-sm">—</span>
+            {% endif %}
+          </td>
+          <td class="text-gray-500 text-sm">{{ r.updated_at.strftime('%d %b %Y') if r.updated_at else '-' }}</td>
+          <td class="text-right">
+            {% if r.status == 'draft' %}
+              <a href="{{ url_for('fill_form', request_id=r.id) }}" class="text-blue-600 hover:underline text-sm font-medium">Continue</a>
+            {% elif r.status == 'returned' %}
+              <a href="{{ url_for('fill_form', request_id=r.id) }}" class="text-amber-700 hover:underline text-sm font-semibold">✎ Fix &amp; Resubmit</a>
+            {% else %}
+              <a href="{{ url_for('view_request', request_id=r.id) }}" class="text-blue-600 hover:underline text-sm">View</a>
+              {% if r.status == 'approved' %}
+              <a href="{{ url_for('request_document', request_id=r.id) }}" target="_blank" rel="noopener"
+                 class="text-green-700 hover:underline text-sm ml-2">Form</a>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-gray-500 py-10">No requests yet. <a href="{{ url_for('select_form') }}" class="text-blue-600 hover:underline">Start your first application</a>.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

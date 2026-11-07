@@ -1,0 +1,383 @@
+/* =========================================================================
+ * L&T Engineered - visual theme
+ * Loaded after styles / components / calendar. Re-skins the portal by
+ * overriding design tokens first, then a small set of structural rules
+ * (navy sidebar, squarer radii, Plex type, table density).
+ * Remove this file (and its <link>) to return to the previous look.
+ * ========================================================================= */
+
+:root {
+  /* Brand: L&T logo navy */
+  --primary-h: 213;
+  --primary-s: 70%;
+  --primary-l: 30%;
+  --primary: #174C86;
+  --primary-hover: #113B69;
+  --primary-subtle: #E8EEF6;
+  --primary-text: #174C86;
+
+  /* Warm paper neutrals */
+  --bg-app: #F3F2EE;
+  --bg-surface: #FFFFFF;
+  --bg-surface-raised: #FFFFFF;
+  --bg-subtle: #F7F6F2;
+  --bg-hover: #EAE8E1;
+
+  --border-subtle: #E4E1D9;
+  --border-strong: #CDC9BD;
+  --border-focus: var(--primary);
+
+  --text-main: #131C2B;
+  --text-secondary: #3D4859;
+  --text-muted: #5C6879;
+  --text-inverted: #FFFFFF;
+
+  /* Status: green approved, amber pending, navy in-progress, red rejected */
+  --status-approved-bg: #E6F2EA;
+  --status-approved-border: #A9D1B7;
+  --status-approved-text: #0F5A31;
+
+  --status-pending-bg: #FFF6E0;
+  --status-pending-border: #F0D488;
+  --status-pending-text: #7A4A05;
+
+  --status-progress-bg: #E8EEF6;
+  --status-progress-border: #B5C7DE;
+  --status-progress-text: #174C86;
+
+  --status-rejected-bg: #FBEAE8;
+  --status-rejected-border: #EDB7B1;
+  --status-rejected-text: #9B1C1C;
+
+  --status-draft-bg: #EFEDE7;
+  --status-draft-border: #CDC9BD;
+  --status-draft-text: #4A5566;
+
+  --room-ganga: #1F5FA8;
+  --room-godavari: #2F7D4F;
+  --room-yamuna: #7A4FA3;
+
+  --shadow-xs: 0 1px 1px 0 rgba(19, 28, 43, 0.04);
+  --shadow-sm: 0 1px 2px 0 rgba(19, 28, 43, 0.07), 0 1px 1px 0 rgba(19, 28, 43, 0.04);
+  --shadow-md: 0 4px 10px -2px rgba(19, 28, 43, 0.10), 0 2px 4px -2px rgba(19, 28, 43, 0.06);
+  --shadow-lg: 0 12px 20px -6px rgba(19, 28, 43, 0.14), 0 4px 8px -4px rgba(19, 28, 43, 0.06);
+  --shadow-xl: 0 24px 40px -12px rgba(19, 28, 43, 0.22), 0 8px 12px -6px rgba(19, 28, 43, 0.08);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+
+  --transition-fast: 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-normal: 240ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  --sidebar-width: 248px;
+  --navbar-height: 60px;
+
+  /* Sidebar chrome (navy in both themes) */
+  --sb-bg: #0E2745;
+  --sb-bg-deep: #0A1D35;
+  --sb-line: rgba(255, 255, 255, 0.09);
+  --sb-text: #B7C5D9;
+  --sb-text-strong: #FFFFFF;
+  --sb-muted: #7F93AE;
+  --sb-hover: rgba(255, 255, 255, 0.07);
+  --sb-active: rgba(255, 255, 255, 0.12);
+  --sb-accent: #F2B632;
+
+  --font-ui: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-data: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  --primary-h: 213;
+  --primary-s: 75%;
+  --primary-l: 62%;
+  --primary: #5B9BE0;
+  --primary-hover: #7DB2EB;
+  --primary-subtle: rgba(91, 155, 224, 0.16);
+  --primary-text: #A9CBF1;
+
+  --bg-app: #08131F;
+  --bg-surface: #0F1D2F;
+  --bg-surface-raised: #152741;
+  --bg-subtle: #132338;
+  --bg-hover: #1C3050;
+
+  --border-subtle: #1F3250;
+  --border-strong: #2F4668;
+  --border-focus: #5B9BE0;
+
+  --text-main: #F1F4F8;
+  --text-secondary: #C9D3E0;
+  --text-muted: #8FA1B8;
+  --text-inverted: #08131F;
+
+  --status-approved-bg: rgba(74, 192, 124, 0.16);
+  --status-approved-border: rgba(74, 192, 124, 0.38);
+  --status-approved-text: #7FDBA6;
+
+  --status-pending-bg: rgba(242, 182, 50, 0.16);
+  --status-pending-border: rgba(242, 182, 50, 0.38);
+  --status-pending-text: #F5C65A;
+
+  --status-progress-bg: rgba(91, 155, 224, 0.16);
+  --status-progress-border: rgba(91, 155, 224, 0.38);
+  --status-progress-text: #8DBBEE;
+
+  --room-ganga: #5B9BE0;
+  --room-godavari: #4AC07C;
+  --room-yamuna: #A98BD6;
+
+  --sb-bg: #0B1B31;
+  --sb-bg-deep: #07121F;
+}
+
+/* ---------- Type ---------- */
+body {
+  font-family: var(--font-ui);
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+}
+
+h1, h2, h3, h4, h5, h6,
+.sidebar-brand-title, .kpi-value {
+  font-family: var(--font-ui);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+.page-title {
+  font-size: 1.55rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+code, kbd, samp, .mono,
+.data-table td.num, .data-table .mono {
+  font-family: var(--font-data);
+}
+
+::selection {
+  background: var(--primary);
+  color: #fff;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ---------- Sidebar ---------- */
+.app-sidebar {
+  background-color: var(--sb-bg);
+  border-right: none;
+}
+
+.sidebar-header {
+  border-bottom: 1px solid var(--sb-line);
+}
+
+.sidebar-brand-title {
+  color: var(--sb-text-strong);
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.brand-logo-img {
+  border: none;
+  box-shadow: none;
+}
+
+.sidebar-collapse-btn {
+  border-color: var(--sb-line);
+  color: var(--sb-muted);
+}
+
+.sidebar-collapse-btn:hover {
+  background-color: var(--sb-hover);
+  color: var(--sb-text-strong);
+  border-color: var(--sb-line);
+}
+
+.nav-section-title {
+  color: var(--sb-muted);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.nav-item {
+  color: var(--sb-text);
+  font-weight: 500;
+  padding: 9px 12px;
+}
+
+.nav-item:hover {
+  background-color: var(--sb-hover);
+  color: var(--sb-text-strong);
+}
+
+.nav-item.active {
+  background-color: var(--sb-active);
+  color: var(--sb-text-strong);
+  font-weight: 600;
+}
+
+.nav-active-indicator {
+  background-color: var(--sb-accent);
+}
+
+.nav-badge {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: var(--sb-text-strong);
+}
+
+.nav-badge.badge-primary {
+  background-color: var(--sb-accent);
+  color: #1B1405;
+}
+
+.sidebar-footer {
+  background-color: var(--sb-bg-deep);
+  border-top: 1px solid var(--sb-line);
+}
+
+.user-compact-card {
+  background-color: var(--sb-hover);
+  border-color: var(--sb-line);
+}
+
+.user-avatar {
+  background: var(--sb-accent);
+  color: #1B1405;
+}
+
+.user-name { color: var(--sb-text-strong); }
+.user-role-tag { color: var(--sb-muted); }
+
+.sidebar-signout-btn {
+  background: transparent;
+  color: var(--sb-text);
+  border-color: var(--sb-line);
+}
+
+.sidebar-signout-btn:hover {
+  color: #FFD2CD;
+  border-color: rgba(255, 120, 108, 0.5);
+  background-color: rgba(255, 120, 108, 0.12);
+}
+
+/* ---------- Top bar ---------- */
+.app-navbar {
+  box-shadow: none;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.app-content {
+  padding: 28px 32px 40px;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+.btn-primary {
+  background-color: var(--primary);
+  box-shadow: 0 1px 1px rgba(10, 29, 53, 0.25);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+  box-shadow: 0 1px 2px rgba(10, 29, 53, 0.3);
+}
+
+[data-theme="dark"] .btn-primary {
+  color: #08131F;
+}
+
+/* ---------- Cards, KPIs, tables ---------- */
+.kpi-card {
+  padding: 16px 18px;
+  box-shadow: none;
+}
+
+.kpi-card:hover {
+  transform: none;
+  box-shadow: var(--shadow-sm);
+  border-color: var(--primary);
+}
+
+.kpi-label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.kpi-value {
+  font-size: 1.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-icon-pill {
+  background-color: var(--primary-subtle);
+  color: var(--primary);
+}
+
+.card-table-wrapper,
+.quick-action-card {
+  box-shadow: none;
+}
+
+.data-table th {
+  background-color: var(--bg-subtle);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.data-table td {
+  padding: 11px 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table tbody tr:hover {
+  background-color: var(--primary-subtle);
+}
+
+/* ---------- Login ---------- */
+.auth-brand-pane {
+  background: linear-gradient(160deg, #0A1D35 0%, #0E2745 55%, #123662 100%);
+}
+
+.auth-submit-btn {
+  background: var(--primary);
+  box-shadow: 0 1px 2px rgba(10, 29, 53, 0.3);
+  border-radius: var(--radius-md);
+}
+
+.auth-submit-btn:hover:not(:disabled) {
+  background: var(--primary-hover);
+  box-shadow: 0 2px 4px rgba(10, 29, 53, 0.3);
+  transform: none;
+}
+
+[data-theme="dark"] .auth-submit-btn {
+  color: #08131F;
+}
+
+.auth-container, .auth-form-pane, .auth-brand-pane {
+  font-family: var(--font-ui);
+}

@@ -1,0 +1,8 @@
+flask==3.0.0
+flask-sqlalchemy==3.1.1
+werkzeug==3.0.1
+python-dotenv==1.0.0
+# Excel (.xlsx) export of permissions and the expiry report.
+openpyxl==3.1.5
+# Needed only for Active Directory (AUTH_MODE=ldap)
+ldap3==2.9.1

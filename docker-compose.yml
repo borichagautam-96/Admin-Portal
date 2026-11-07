@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  admin-portal:
+    build: .
+    container_name: lt-admin-portal
+    restart: unless-stopped
+    ports:
+      # Publish on the loopback and put an HTTPS reverse proxy in front (see DEPLOYMENT_GUIDE.md, section 6),
+      # or change to "8000:8000" and set SSL_CERTFILE / SSL_KEYFILE to let the portal serve HTTPS itself.
+      - "127.0.0.1:8000:8000"
+    environment:
+      - PORT=8000
+      # NEVER set MODE=development in production: it skips the password check.
+      - LDAP_URI_DIC=ldap://172.16.128.94
+      - LDAP_URI_LTSB=ldap://172.16.212.51
+      # E-mail notifications through the company relay (.env is not part of the image, so they are set here)
+      - SMTP_ENABLED=true
+      - SMTP_HOST=172.16.128.51
+      - SMTP_PORT=25
+      - SMTP_USE_TLS=false
+      - SMTP_FROM=admin-portal@lntpes.com
+      - PORTAL_URL=https://localhost:8000        # change to the address people really use
+      # LDAP is always encrypted (StartTLS or ldaps://). If your domain controllers use a private CA:
+      # - LDAP_CA_CERTS_FILE=/app/certs/corporate-ca.pem
+      # - SSL_CERTFILE=/app/certs/portal.crt
+      # - SSL_KEYFILE=/app/certs/portal.key
+      # - ALLOWED_ORIGINS=https://portal.example.com     # only when a proxy rewrites the Host header
+    volumes:
+      - ./data:/app/data
+      # - ./certs:/app/certs:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

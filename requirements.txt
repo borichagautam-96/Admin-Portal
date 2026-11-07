@@ -1,0 +1,10 @@
+# Corporate Admin Services Portal - Production Dependencies
+# Python 3.10+ recommended. Versions are pinned so a build is reproducible and auditable.
+
+# Required for Excel report export & name tally sheets
+openpyxl==3.1.5
+et_xmlfile==2.0.0
+
+# Required: domain (LDAP) login. Users log in with PS number + domain password.
+ldap3==2.9.1
+pyasn1==0.6.5

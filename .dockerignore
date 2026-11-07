@@ -1,0 +1,16 @@
+.git
+.claude
+__pycache__
+*.pyc
+*.db
+*.db-journal
+*.log
+.env
+tests
+tools
+scratch*
+
+# Separate Flask application (own venv, DB and secrets) - never bake into this image
+LAPTOP & MOBILE FORM APPLICATION/
+certs/
+mail_samples/

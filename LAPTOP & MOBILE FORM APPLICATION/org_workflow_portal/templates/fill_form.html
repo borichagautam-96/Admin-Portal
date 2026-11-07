@@ -1,0 +1,218 @@
+{% extends 'layout.html' %}
+
+{% block title %}{{ cfg.title }} · {{ portal_name }}{% endblock %}
+{% block page_title %}{{ cfg.title }}{% endblock %}
+
+{% block page %}
+
+<!-- Progress + header -->
+<div class="glass p-4 sm:p-5 mb-5 fade-up">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div class="text-xs text-gray-500">{% if req.serial_no %}Form No.{% else %}Reference No.{% endif %}</div>
+      <div class="mono font-bold text-gray-900">{{ req.ref_display }}</div>
+    </div>
+    <div class="text-right">
+      <div class="text-xs text-gray-500">Status</div>
+      <span class="badge {% if req.status=='returned' %}badge-returned{% elif req.status=='draft' %}badge-info{% else %}badge-pending{% endif %}">
+        {{ status_labels.get(req.status, req.status) }}
+      </span>
+    </div>
+  </div>
+  <div class="stepper mt-4">
+    <span class="node active">1. Fill details</span>
+    <span class="arrow">→</span>
+    <span class="node">2. DH approval</span>
+    <span class="arrow">→</span>
+    <span class="node">3. Done</span>
+  </div>
+</div>
+
+{% if req.status == 'returned' %}
+<div class="card mb-5 fade-up" style="border:2px solid #fcd34d;background:#fffbeb">
+  <div class="p-4 sm:p-5">
+    <h3 class="font-bold text-amber-800">↩ Returned by {{ req.approver.name if req.approver else 'your DH' }} — please correct and resubmit</h3>
+    {% if req.last_comment %}<p class="text-sm text-amber-800 mt-1"><span class="font-semibold">Remark:</span> {{ req.last_comment }}</p>{% endif %}
+    <p class="text-sm text-amber-700 mt-1">Update the details below, then click <strong>Resubmit for Approval</strong>. The same form number is kept.</p>
+  </div>
+</div>
+{% endif %}
+
+<form id="formMain" method="POST" action="{{ url_for('fill_form', request_id=req.id) }}" class="space-y-5">
+  <div class="card p-4 sm:p-6 fade-up">
+    <fieldset>
+      <legend class="text-sm font-bold text-blue-600 uppercase mb-4">Form Details</legend>
+      {% if req.form_type == 'laptop_gate_pass' %}
+        {{ render_laptop_fields(form_data) }}
+      {% elif req.form_type == 'mobile_emp' %}
+        {{ render_mobile_fields(form_data, 'Employee') }}
+      {% elif req.form_type == 'mobile_tpc_nocam' %}
+        {{ render_tpc_nocam_fields(form_data) }}
+      {% elif req.form_type == 'mobile_tpc01' %}
+        {{ render_mobile_fields(form_data, 'Contractor (TPC)') }}
+      {% endif %}
+    </fieldset>
+  </div>
+
+  <!-- Approver selection (initiator's right) -->
+  <div class="card p-4 sm:p-6 fade-up" style="border:2px solid #bfdbfe">
+    <fieldset>
+      <legend class="text-sm font-bold text-blue-600 uppercase mb-1">Approver (DH)</legend>
+      <p class="text-sm text-gray-500 mb-4">
+        Choose who will approve this request. Only people at <strong>Tier {{ approver_min_tier }} and above</strong> are listed.
+      </p>
+      {% if approvers %}
+        <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">
+          Select approver <span class="text-red-500">*</span>
+        </label>
+        <select name="approver_id" id="approverSelect" class="w-full md:w-1/2">
+          <option value="">— Select a DH —</option>
+          {% for a in approvers %}
+          <option value="{{ a.id }}"
+            {% if req.approver_id == a.id %}selected{% endif %}>
+            {{ a.name }} — {{ a.department or 'N/A' }} ({{ a.tier }})
+          </option>
+          {% endfor %}
+        </select>
+      {% else %}
+        <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800">
+          No Tier-{{ approver_min_tier }}+ approvers are available yet. Ask your administrator to set tiers,
+          or configure AD so tiers load automatically.
+        </div>
+      {% endif %}
+    </fieldset>
+  </div>
+
+  <div class="flex flex-col sm:flex-row justify-end gap-3">
+    {% if req.status == 'draft' %}
+      <button type="submit" name="action" value="save" class="btn btn-ghost justify-center">Save Draft</button>
+      <button type="submit" name="action" value="submit" class="btn btn-primary justify-center"
+              onclick="return validateSubmit();">Submit for Approval →</button>
+    {% else %}
+      <button type="submit" name="action" value="save" class="btn btn-ghost justify-center">Save Changes</button>
+      <button type="submit" name="action" value="submit" class="btn btn-primary justify-center"
+              onclick="return validateSubmit();">Resubmit for Approval →</button>
+    {% endif %}
+  </div>
+</form>
+
+<script>
+  function validateSubmit(){
+    var sel = document.getElementById('approverSelect');
+    if (sel && !sel.value){
+      alert('Please select your approver (DH) before submitting.');
+      sel.focus();
+      return false;
+    }
+    return confirm('Submit this form for approval? Once submitted it will be locked and sent to your selected DH.');
+  }
+</script>
+{% endblock %}
+
+{% macro field(name, label, value, placeholder='', type='text', required=False) %}
+<div>
+  <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">
+    {{ label }}{% if required %} <span class="text-red-500">*</span>{% endif %}
+  </label>
+  <input name="{{ name }}" type="{{ type }}" value="{{ value }}" placeholder="{{ placeholder }}"
+         class="w-full px-3 py-2.5 border rounded-lg text-sm">
+</div>
+{% endmacro %}
+
+{% macro render_laptop_fields(d) %}
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+  {{ field('date_of_issue', 'Date of Issue', d.get('date_of_issue',''), '', 'date', True) }}
+  {{ field('valid_upto', 'Valid Upto', d.get('valid_upto',''), '', 'date', True) }}
+  {{ field('pass_no', 'Laptop / Gate Pass No', d.get('pass_no',''), 'e.g. LGP-1001') }}
+  {{ field('name', 'Name', d.get('name',''), 'Full name', 'text', True) }}
+  {{ field('ps_no', 'PS No', d.get('ps_no',''), 'e.g. EMP-1001', 'text', True) }}
+  {{ field('dept_code', 'Dept Code', d.get('dept_code',''), 'e.g. ENG') }}
+  {{ field('asset_no', 'Inventory / Asset No', d.get('asset_no',''), '') }}
+  {{ field('serial_no', 'Laptop Serial No', d.get('serial_no',''), '') }}
+  {{ field('make_model', 'Make / Model', d.get('make_model',''), 'e.g. Dell Latitude 5430') }}
+</div>
+<div class="mt-5">
+  <div class="text-xs font-semibold text-gray-500 uppercase mb-2">Accessories carried</div>
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+    {{ field('accessory_power', 'Power Cable', d.get('accessory_power',''), 'Yes / No') }}
+    {{ field('accessory_mouse', 'Mouse', d.get('accessory_mouse',''), 'Yes / No') }}
+    {{ field('accessory_other', 'Other', d.get('accessory_other',''), 'Any other item') }}
+  </div>
+</div>
+<div class="mt-5 p-4 rounded-lg bg-blue-50 border border-blue-100 text-sm text-blue-800">
+  Note: Gate passes are authorized only by Tier 3 and above. A copy is retained by Security at the Main Gate.
+</div>
+{% endmacro %}
+
+{% macro render_mobile_fields(d, who) %}
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 mb-5">
+  {{ field('dept_name', 'Department Name', d.get('dept_name','SSC Talegaon'), 'SSC Talegaon') }}
+  {{ field('dept_code', 'Department Code', d.get('dept_code','')) }}
+</div>
+<div class="text-xs font-semibold text-gray-500 uppercase mb-2">Personnel (up to 5 {{ who }} entries)</div>
+<div class="overflow-x-auto rounded-lg border border-gray-100">
+  <table class="w-full text-left text-sm min-w-[1100px]">
+    <thead>
+      <tr class="bg-gray-50 border-b border-gray-200">
+        <th class="px-3 py-2 text-gray-500 font-semibold">Ser</th>
+        <th class="px-3 py-2 text-gray-500 font-semibold">Name</th>
+        <th class="px-3 py-2 text-gray-500 font-semibold">PS No</th>
+        <th class="px-3 py-2 text-gray-500 font-semibold">Cadre</th>
+        <th class="px-3 py-2 text-gray-500 font-semibold">DH</th>
+        <th class="px-3 py-2 text-gray-500 font-semibold">Landline No</th>
+        <th class="px-3 py-2 text-gray-500 font-semibold">Device</th>
+        <th class="px-3 py-2 text-gray-500 font-semibold">Make</th>
+        <th class="px-3 py-2 text-gray-500 font-semibold">Model</th>
+        <th class="px-3 py-2 text-gray-500 font-semibold">Validity</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for i in range(5) %}
+      <tr class="border-b border-gray-100">
+        <td class="px-3 py-2 text-gray-600">{{ i+1 }}</td>
+        <td class="px-2 py-1.5"><input name="row_{{ i ~ '_name' }}" value="{{ d.get(('row_' ~ i ~ '_name'), '') }}" class="w-full px-2 py-1.5 border rounded text-sm"></td>
+        <td class="px-2 py-1.5"><input name="row_{{ i ~ '_ps_no' }}" value="{{ d.get(('row_' ~ i ~ '_ps_no'), '') }}" class="w-full px-2 py-1.5 border rounded text-sm"></td>
+        <td class="px-2 py-1.5"><input name="row_{{ i ~ '_cadre' }}" value="{{ d.get(('row_' ~ i ~ '_cadre'), '') }}" class="w-full px-2 py-1.5 border rounded text-sm"></td>
+        <td class="px-2 py-1.5"><input name="row_{{ i ~ '_dh' }}" value="{{ d.get(('row_' ~ i ~ '_dh'), '') }}" class="w-full px-2 py-1.5 border rounded text-sm"></td>
+        <td class="px-2 py-1.5"><input name="row_{{ i ~ '_landline' }}" value="{{ d.get(('row_' ~ i ~ '_landline'), '') }}" class="w-full px-2 py-1.5 border rounded text-sm"></td>
+        <td class="px-2 py-1.5"><input name="row_{{ i ~ '_device' }}" value="{{ d.get(('row_' ~ i ~ '_device'), '') }}" class="w-full px-2 py-1.5 border rounded text-sm"></td>
+        <td class="px-2 py-1.5"><input name="row_{{ i ~ '_make' }}" value="{{ d.get(('row_' ~ i ~ '_make'), '') }}" class="w-full px-2 py-1.5 border rounded text-sm"></td>
+        <td class="px-2 py-1.5"><input name="row_{{ i ~ '_model' }}" value="{{ d.get(('row_' ~ i ~ '_model'), '') }}" class="w-full px-2 py-1.5 border rounded text-sm"></td>
+        <td class="px-2 py-1.5"><input name="row_{{ i ~ '_validity' }}" value="{{ d.get(('row_' ~ i ~ '_validity'), '') }}" class="w-full px-2 py-1.5 border rounded text-sm" placeholder="e.g. 6 months"></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="mt-5 p-4 rounded-lg bg-blue-50 border border-blue-100 text-sm text-blue-800">
+  <p class="font-semibold mb-2">Declarations (Circular 04/19):</p>
+  <ul class="list-disc list-inside space-y-1">
+    <li>Rules / regulations per ILDC guidelines explained to the personnel.</li>
+    <li>Smartphones permitted for 05 specific cases; briefed not to use the camera in premises.</li>
+    <li>Not to carry cell phones inside shop floors.</li>
+    <li>Present the phone for surprise check as and when asked by Security.</li>
+  </ul>
+  <label class="flex items-center mt-3">
+    <input type="checkbox" name="declarations_agreed" value="1" class="mr-2 rounded text-blue-600" {% if d.get('declarations_agreed') %}checked{% endif %}>
+    I confirm the above declarations have been explained and agreed.
+  </label>
+</div>
+{% endmacro %}
+
+{% macro render_tpc_nocam_fields(d) %}
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+  {{ field('company_name', "Company's / Contractor's Name", d.get('company_name',''), '', 'text', True) }}
+  {{ field('representative', 'Name of Representative', d.get('representative',''), '', 'text', True) }}
+  {{ field('vendor_code', 'Vendor Code', d.get('vendor_code','')) }}
+  {{ field('mobile_number', 'Mobile Number', d.get('mobile_number',''), '10-digit number') }}
+  {{ field('make_model', 'Mobile Instrument Make / Model', d.get('make_model','')) }}
+</div>
+<div class="mt-5 p-4 rounded-lg bg-blue-50 border border-blue-100 text-sm text-blue-800">
+  <p class="font-semibold mb-1">Certification</p>
+  <p>The mobile is brought into the premises for official use only. No picture/video will be taken inside the premises. Validity must not exceed 6 months.</p>
+  <label class="flex items-center mt-3">
+    <input type="checkbox" name="certification_agreed" value="1" class="mr-2 rounded text-blue-600" {% if d.get('certification_agreed') %}checked{% endif %}>
+    I certify compliance with SSC Talegaon rules.
+  </label>
+</div>
+{% endmacro %}
