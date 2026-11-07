@@ -8,7 +8,7 @@ This guide provides complete instructions for IT System Administrators and Infra
 
 | Component | Technology | Description |
 | :--- | :--- | :--- |
-| **Backend Runtime** | Python 3.10+ (Standard Library) | Multi-threaded HTTP server (`server.py`), REST API, RBAC simulation, scheduling conflict engine, and audit logging. |
+| **Backend Runtime** | Python 3.10+ (Standard Library) | Multi-threaded HTTP server (`portal/server.py`), REST API, RBAC simulation, scheduling conflict engine, and audit logging. |
 | **Frontend UI** | HTML5 / CSS3 / Vanilla ES6 JS | Zero build-step architecture. No Node.js, npm, or webpack required. Static assets are served directly from `/static`. |
 | **Database** | Embedded SQLite (`admin_portal.db`) | Self-contained, zero-configuration database with foreign key enforcement and transactional integrity. |
 | **Authentication** | Domain login (`ad_auth.py`) | PS number + domain password verified over LDAP (domains `ltdic` and `ltsb`). The PS number must already have an account in the portal. Sessions are per browser (HttpOnly cookie). |
@@ -20,31 +20,29 @@ This guide provides complete instructions for IT System Administrators and Infra
 ## 2. Directory Structure & Files Included
 
 ```text
-Admin_Portal/
-│
-├── server.py              # Main application web server & REST API
-├── db.py                  # Database schema, migrations & data access layer
-├── ad_auth.py             # Active Directory (AD/LDAP) authentication module
-├── email_service.py       # Corporate SMTP email notification service
-├── admin_portal.db        # Production SQLite database (master data & schemas pre-seeded)
-├── sample_tally.xlsx      # Sample template for name tallies
-│
-├── requirements.txt       # Python dependencies (openpyxl, ldap3)
-├── .env.example           # Reference environment variables
-│
-├── start.bat              # Windows startup script
-├── start.sh               # Linux startup script
-├── Dockerfile             # Container definition
-├── docker-compose.yml     # Docker Compose deployment file
-│
-├── static/                # Complete frontend application
-│   ├── index.html         # Single Page Application root
-│   ├── assets/            # Logos and graphic assets
-│   ├── css/               # Modular stylesheets
-│   └── js/                # Client-side state & UI components
-│
-└── tests/                 # Comprehensive regression test suite
-    └── test_portal.py     # 25 automated end-to-end integration tests
+Admin-Portal/
+├── portal/                  # The application (Python package, run with: python -m portal)
+│   ├── __main__.py          # Entry point
+│   ├── server.py            # Web server & REST API
+│   ├── db.py                # Database schema, migrations & data access layer
+│   ├── ad_auth.py           # Active Directory (LDAP) login + local-password fallback
+│   ├── passwords.py         # Local password hashing & rules
+│   ├── email_service.py     # SMTP client
+│   ├── mailer.py            # E-mail templates & outbox
+│   ├── device_forms.py      # Laptop / mobile device forms
+│   ├── feedback.py          # Feedback module
+│   ├── env_loader.py        # .env loader
+│   └── static/              # Frontend (index.html, css/, js/, assets/)
+├── scripts/                 # Admin tools: manage_users.py, make_cert.py, send_test_mail.py, preview_mail.py, output_encoding.py
+├── tests/                   # Regression tests (python tests/run_all.py)
+├── docs/                    # DEPLOYMENT_GUIDE.md, SECURITY.md, PRODUCT.md
+├── samples/                 # sample_tally.xlsx, mail/ (e-mail previews)
+├── apps/                    # Separate application (org_workflow_portal) - not part of this image
+├── admin_portal.db          # SQLite database (created on first start; ADMIN_PORTAL_DB overrides the path)
+├── .env.example             # Reference environment variables (copy to .env)
+├── requirements.txt
+├── start.bat / start.sh     # Startup scripts
+└── Dockerfile / docker-compose.yml
 ```
 
 ---
@@ -81,7 +79,7 @@ To ensure the portal automatically starts when the Windows server boots up and r
 1. Download NSSM from [nssm.cc](https://nssm.cc/download) and place `nssm.exe` in `C:\Windows\System32`.
 2. Open Administrator Command Prompt and install the service:
    ```cmd
-   nssm install AdminPortal "python.exe" "C:\Apps\AdminPortal\server.py"
+   nssm install AdminPortal "python.exe" "-m portal"
    nssm set AdminPortal AppDirectory "C:\Apps\AdminPortal"
    nssm set AdminPortal Description "Corporate Admin Services Portal Web Server"
    nssm set AdminPortal Start SERVICE_AUTO_START
@@ -123,7 +121,7 @@ Type=simple
 User=root
 WorkingDirectory=/opt/admin-portal
 Environment="PORT=8000"
-ExecStart=/opt/admin-portal/venv/bin/python server.py
+ExecStart=/opt/admin-portal/venv/bin/python -m portal
 Restart=always
 RestartSec=5
 
@@ -153,14 +151,14 @@ The portal will immediately be accessible at `http://<server-ip>:8000`.
 
 ## 5. Configuration & Environment Variables
 
-Create a `.env` file next to `server.py` (copy `.env.example`) or define system environment variables. Real environment variables override the file:
+Create a `.env` file in the project folder (next to `portal/`) (copy `.env.example`) or define system environment variables. Real environment variables override the file:
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `PORT` | `8000` | Port for web server to listen on. The server refuses to start if the port is already in use (it never shares a port). |
 | `MODE` | *(unset)* | Leave unset in production: users log in with PS number + domain password, verified over LDAP. `development` skips the password check (registered PS number only) and shows the demo shortcuts. **Never use `development` in production.** |
-| `LDAP_URI_DIC` | `ldap://172.16.128.94` | Domain controller for the `ltdic` domain. |
-| `LDAP_URI_LTSB` | `ldap://172.16.212.51` | Domain controller for the `ltsb` domain. |
+| `LDAP_URI_DIC` | `ldap://dc1.example.com` | Domain controller for the `ltdic` domain. |
+| `LDAP_URI_LTSB` | `ldap://dc2.example.com` | Domain controller for the `ltsb` domain. |
 | `LDAP_CONNECT_TIMEOUT` | `3` | Seconds to wait when connecting to a domain controller. |
 | `LDAP_RECEIVE_TIMEOUT` | `10` | Seconds to wait for a domain controller's reply. |
 | `LDAP_START_TLS` | `true` | The domain password is only sent over an encrypted channel: StartTLS on `ldap://`, or use an `ldaps://` URI. If the domain controller cannot do TLS, login fails closed and the local-password fallback applies. |
@@ -168,7 +166,7 @@ Create a `.env` file next to `server.py` (copy `.env.example`) or define system 
 | `LDAP_ALLOW_INSECURE` / `LDAP_VALIDATE_CERT` | `false` / `true` | Lab-only escape hatches. Do not use in production. |
 | `CACHE_DOMAIN_PASSWORD` | `false` | Keep a hash of each domain password for the offline fallback. Off unless policy asks for it. |
 | `SESSION_IDLE_MINUTES` / `SESSION_MAX_HOURS` | `60` / `12` | Idle timeout and absolute session lifetime. |
-| `SSL_CERTFILE` / `SSL_KEYFILE` | *(unset)* | Serve HTTPS directly (TLS 1.2+); relative paths are taken from the application folder. This turns on the `Secure` cookie flag and the HSTS header, and sends `http://` requests on the same port to `https://`. Create a test certificate with `python tools/make_cert.py --host <name or IP>`; use a company-CA certificate in production. Without them, terminate TLS at a reverse proxy (section 6). |
+| `SSL_CERTFILE` / `SSL_KEYFILE` | *(unset)* | Serve HTTPS directly (TLS 1.2+); relative paths are taken from the application folder. This turns on the `Secure` cookie flag and the HSTS header, and sends `http://` requests on the same port to `https://`. Create a test certificate with `python scripts/make_cert.py --host <name or IP>`; use a company-CA certificate in production. Without them, terminate TLS at a reverse proxy (section 6). |
 | `ALLOWED_ORIGINS` | *(unset)* | Public origin(s) when a proxy rewrites the `Host` header, e.g. `https://portal.example.com`. |
 | `HOST` | *(all interfaces)* | Network interface to listen on. Development mode is always loopback-only. |
 | `API_RATE_LIMIT_PER_MIN` | `1200` | Requests per client address per minute before HTTP 429. |
@@ -185,8 +183,8 @@ Create a `.env` file next to `server.py` (copy `.env.example`) or define system 
 * The very first admin has to be created from the command line:
 
 ```bash
-python manage_users.py add 12345 --role SUPER_ADMIN
-python manage_users.py list
+python scripts/manage_users.py add 12345 --role SUPER_ADMIN
+python scripts/manage_users.py list
 ```
 
 * Failed logins are throttled three ways: 5 per PS number per computer (5 min), 10 per PS number from anywhere (15 min) and 30 per computer (5 min, stops password spraying). Failures and blocks are written to the audit log with the client address.
@@ -194,7 +192,7 @@ python manage_users.py list
 * Role hierarchy: Super Admin > Admin Executive > Admin Manager > Admin Supervisor > Employee. Super Admins manage everyone; Admin Managers can only create, edit, promote, deactivate or delete users **below** their own role, and nobody can change their own role.
 * Local (fallback) passwords need 8+ characters with upper case, lower case and a digit.
 * **Sign-in order:** the domain (LDAP) is always asked first. If it does not accept the login, or cannot be reached, the portal tries the **local password** an admin set for that person in User Management. This is how people without a domain login sign in. Set `LOCAL_AFTER_DOMAIN_REJECT=false` to use local passwords only while the domain server is unreachable.
-* **First Super Admin in Docker:** the image creates one on its first start from `BOOTSTRAP_ADMIN_PS` / `BOOTSTRAP_ADMIN_PASSWORD` (set in the `Dockerfile`: PS `123456`, password `Admin@123`). It is created once and a restart never resets a changed password. **Change that password after the first login** (User Management), or override it with `-e BOOTSTRAP_ADMIN_PASSWORD=...` when running the container. Anyone who has the image can read the baked-in value.
+* **First Super Admin in Docker:** the image creates one on its first start only if you pass `BOOTSTRAP_ADMIN_PS` and `BOOTSTRAP_ADMIN_PASSWORD` (8+ characters, upper case, lower case and a digit) as environment variables; `docker-compose.yml` reads them from your shell or a `.env` file next to it. Nothing is baked into the image. It is created once and a restart never resets a changed password. Without them, create the first admin with `docker compose exec admin-portal python scripts/manage_users.py add <PS> --role SUPER_ADMIN`.
 
 ---
 
@@ -206,9 +204,9 @@ form approvals. It also sends a reminder the morning before an approved booking 
 Manager / Executive when a request has had no decision for 48 hours.
 
 1. Set `SMTP_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USE_TLS`, `SMTP_FROM` and `PORTAL_URL` in `.env`
-   (the company relay is `172.16.128.51`, port `25`, no login, no TLS).
+   (the company relay is `smtp.example.com`, port `25`, no login, no TLS).
 2. The server that runs the portal must be allowed to reach the relay, and the relay must accept the `SMTP_FROM`
-   address. Check it from that server: `python tools/send_test_mail.py first.last@company.com`.
+   address. Check it from that server: `python scripts/send_test_mail.py first.last@company.com`.
 3. While testing, set `MAIL_REDIRECT_TO` so every mail goes to one address; remove it for go-live.
 4. Mails are queued in the `mail_outbox` table and sent by a background thread, retried 6 times
    (1, 5, 15, 60, 180 minutes) before being marked FAILED. Admins can review them at `GET /api/mail/outbox`.
@@ -276,8 +274,8 @@ To do on the server:
 1. **HTTPS.** Set `SSL_CERTFILE` / `SSL_KEYFILE`, or put the IIS/nginx reverse proxy from section 6 in front. Do not expose plain HTTP beyond a trusted network.
 2. **Never set `MODE=development`** outside a developer's own computer.
 3. **Domain controllers must support StartTLS or LDAPS.** Set `LDAP_CA_CERTS_FILE` if they use a private CA.
-4. **Change the seeded account password.** The `123456` Super Admin shipped for the first login must get a new password (`python manage_users.py set-password 123456`) or be replaced by named administrators.
-5. **Ship a clean database.** Do not hand over a database that contains test or demo users and requests. Start from an empty `admin_portal.db` and create the first Super Admin with `manage_users.py`.
+4. **Use a strong password for the first Super Admin** (set through `BOOTSTRAP_ADMIN_PASSWORD` or `scripts/manage_users.py set-password`) and replace it with named administrators.
+5. **Ship a clean database.** Do not hand over a database that contains test or demo users and requests. Start from an empty `admin_portal.db` and create the first Super Admin with `scripts/manage_users.py`.
 6. **Keep `.env`, the database and logs out of packages and source control** (`.gitignore` / `.dockerignore` already do this). Restrict file permissions on `admin_portal.db` and `.env` to the service account.
 7. **Run the service as an unprivileged account** (the Docker image already does), and keep the firewall rule limited to the intranet.
 8. **Patch regularly:** `pip install -r requirements.txt --upgrade` after reviewing release notes; dependency versions are pinned.

@@ -1,8 +1,8 @@
 """
 Create a self-signed HTTPS certificate for the portal.
 
-    python tools/make_cert.py                       # certs/portal.crt + certs/portal.key
-    python tools/make_cert.py --host portal.company.local --host 10.1.2.3
+    python scripts/make_cert.py                       # certs/portal.crt + certs/portal.key
+    python scripts/make_cert.py --host portal.company.local --host 10.1.2.3
 
 It is meant for testing and for internal use until IT issues a certificate from the company CA.
 For production, ask IT for a certificate signed by the corporate CA and point SSL_CERTFILE /

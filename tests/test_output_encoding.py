@@ -19,8 +19,8 @@ import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATIC = os.path.join(ROOT, 'static')
-sys.path.insert(0, os.path.join(ROOT, 'tools'))
+STATIC = os.path.join(ROOT, 'portal', 'static')
+sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import output_encoding  # noqa: E402
 
 
@@ -67,7 +67,7 @@ class OutputEncodingTests(unittest.TestCase):
         self.assertEqual(problems, [])
 
     def test_csp_forbids_inline_script_and_third_party_hosts(self):
-        import server  # noqa: F401  (imported lazily: it reads the environment)
+        from portal import server  # noqa: F401  (imported lazily: it reads the environment)
         csp = server.CSP
         script_src = [d for d in csp.split(';') if d.strip().startswith('script-src')][0]
         self.assertNotIn('unsafe-inline', script_src)

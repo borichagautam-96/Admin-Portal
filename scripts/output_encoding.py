@@ -6,8 +6,8 @@ ${expr} in esc(expr). Interpolations that produce markup (nested templates,
 .map(...).join(...) of templates, calls to render helpers) are left alone; the
 templates inside them are processed on their own.
 
-usage: python tools/output_encoding.py --check static/js/components/*.js   (fails on any unescaped interpolation)
-       python tools/output_encoding.py <js file> --write         (escapes them in place)
+usage: python scripts/output_encoding.py --check portal/static/js/components/*.js   (fails on any unescaped interpolation)
+       python scripts/output_encoding.py <js file> --write         (escapes them in place)
 """
 import re
 import sys

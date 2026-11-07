@@ -7,10 +7,10 @@ but the very first admin has to be created here.
 
 Examples
 --------
-  python manage_users.py add 12345 --role SUPER_ADMIN
-  python manage_users.py add 12345 --role SUPER_ADMIN --name "Asha Rao" --email asha.rao@ltdic.com
-  python manage_users.py set-password 12345            (asks for the password)
-  python manage_users.py list
+  python scripts/manage_users.py add 12345 --role SUPER_ADMIN
+  python scripts/manage_users.py add 12345 --role SUPER_ADMIN --name "Asha Rao" --email asha.rao@ltdic.com
+  python scripts/manage_users.py set-password 12345            (asks for the password)
+  python scripts/manage_users.py list
 
 Roles: EMPLOYEE, ADMIN_EXECUTIVE, ADMIN_MANAGER, SUPER_ADMIN
 
@@ -20,11 +20,14 @@ first time the user logs in, so they can be left out.
 
 import argparse
 import getpass
+import os
 import sys
 
-import env_loader  # noqa: F401
-import db
-import passwords
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from portal import env_loader  # noqa: F401,E402
+from portal import db  # noqa: E402
+from portal import passwords  # noqa: E402
 
 
 def _role_id(conn, name):

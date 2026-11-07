@@ -35,4 +35,4 @@ echo "  Starting server on port ${PORT}..."
 echo "  Local Access:   http://localhost:${PORT}"
 echo "================================================================"
 
-exec $PY_CMD server.py
+exec $PY_CMD -m portal

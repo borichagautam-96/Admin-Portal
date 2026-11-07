@@ -28,9 +28,9 @@ os.environ['ADMIN_PORTAL_DB'] = _DB
 os.environ.pop('MODE', None)          # production behaviour: LDAP required
 sys.path.insert(0, ROOT)
 
-import db       # noqa: E402
-import ad_auth  # noqa: E402
-import server   # noqa: E402
+from portal import db       # noqa: E402
+from portal import ad_auth  # noqa: E402
+from portal import server   # noqa: E402
 from ldap3 import Server, Connection, MOCK_SYNC          # noqa: E402
 from ldap3.core.exceptions import LDAPBindError, LDAPSocketOpenError  # noqa: E402
 

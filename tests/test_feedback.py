@@ -22,9 +22,9 @@ os.environ['ADMIN_PORTAL_DB'] = os.path.join(_TMP, 'portal.db')
 os.environ['MODE'] = 'development'
 sys.path.insert(0, ROOT)
 
-import db        # noqa: E402
-import ad_auth   # noqa: E402
-import server    # noqa: E402
+from portal import db        # noqa: E402
+from portal import ad_auth   # noqa: E402
+from portal import server    # noqa: E402
 
 PORT = 5083
 GOOD = {'category': 'problem', 'area': 'conference', 'rating': 2, 'subject': 'Time picker is slow',

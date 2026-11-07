@@ -29,10 +29,10 @@ os.environ['ADMIN_PORTAL_DB'] = _DB
 os.environ['MODE'] = 'development'          # PS number only; no domain controller needed
 sys.path.insert(0, ROOT)
 
-import db        # noqa: E402
-import server    # noqa: E402
-import passwords  # noqa: E402
-import email_service  # noqa: E402
+from portal import db        # noqa: E402
+from portal import server    # noqa: E402
+from portal import passwords  # noqa: E402
+from portal import email_service  # noqa: E402
 
 PORT = 5093
 
@@ -477,7 +477,7 @@ class SecurityTests(unittest.TestCase):
 
     def test_direct_tls_serves_secure_cookie_hsts_and_redirects_plain_http(self):
         import ssl
-        sys.path.insert(0, os.path.join(ROOT, 'tools'))
+        sys.path.insert(0, os.path.join(ROOT, 'scripts'))
         import make_cert
         cert, key = os.path.join(_TMP, 'tls.crt'), os.path.join(_TMP, 'tls.key')
         make_cert.generate(cert, key)
@@ -709,7 +709,7 @@ class SecurityTests(unittest.TestCase):
         self.assertFalse(passwords.verify_password('tr1cky-passphrase', h))
 
     def test_ldap_refuses_to_send_the_password_unencrypted(self):
-        import ad_auth
+        from portal import ad_auth
         from ldap3.core.exceptions import LDAPStartTLSError
         saved = (ad_auth.LDAP_START_TLS, ad_auth.LDAP_ALLOW_INSECURE)
         try:
@@ -724,7 +724,7 @@ class SecurityTests(unittest.TestCase):
 
     def test_local_fallback_costs_the_same_for_unknown_and_known_users(self):
         import time as _time
-        import ad_auth
+        from portal import ad_auth
         conn = db.get_db()
         ad_auth._local_fallback('EMP101', 'WrongPass1', conn)      # warm-up: the dummy hash is created on first use
         t0 = _time.perf_counter(); ad_auth._local_fallback('EMP101', 'WrongPass1', conn); known = _time.perf_counter() - t0
@@ -771,9 +771,9 @@ class SecurityTests(unittest.TestCase):
 
     # ------------------------------------------------------------------ development mode is local-only
     def test_dev_mode_binds_to_loopback(self):
-        import ad_auth
+        from portal import ad_auth
         self.assertEqual(ad_auth.auth_mode(), 'development')
-        src = open(os.path.join(ROOT, 'server.py'), encoding='utf-8').read()
+        src = open(os.path.join(ROOT, 'portal', 'server.py'), encoding='utf-8').read()
         self.assertIn("bind_host = '127.0.0.1' if dev_mode else HOST", src)
 
 

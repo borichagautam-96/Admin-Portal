@@ -5,7 +5,7 @@ const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
 
-const code = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'security.js'), 'utf8');
+const code = fs.readFileSync(path.join(__dirname, '..', 'portal', 'static', 'js', 'security.js'), 'utf8');
 const sandbox = { window: {} };
 vm.createContext(sandbox);
 vm.runInContext(code, sandbox);

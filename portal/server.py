@@ -5,7 +5,7 @@ Implements full REST API, role-based authorization simulation, conflict engine,
 task automation, audit logging, analytics aggregation, and static asset serving.
 """
 
-import env_loader  # loads .env before any module reads settings
+from portal import env_loader  # loads .env before any module reads settings
 import http.server
 import http.cookies
 import collections
@@ -31,18 +31,19 @@ import openpyxl
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.cell.text import InlineFont
 from openpyxl.styles import Alignment, Font
-import db
-import device_forms
-import feedback
-import ad_auth
-import passwords
-import email_service
-import mailer
+from portal import db
+from portal import device_forms
+from portal import feedback
+from portal import ad_auth
+from portal import passwords
+from portal import email_service
+from portal import mailer
 
 DEFAULT_PORT = 8000
 PORT = int(os.environ.get('PORT', DEFAULT_PORT))
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-STATIC_DIR = os.path.join(BASE_DIR, 'static')
+PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(PACKAGE_DIR)          # project root: .env, certs/, the default database
+STATIC_DIR = os.path.join(PACKAGE_DIR, 'static')
 
 # Sites offered on the first-login profile screen.
 SITES = ['Powai', 'Talegaon']
@@ -92,7 +93,7 @@ SOCKET_TIMEOUT = 30                 # seconds: stops slow-client (slowloris) con
 # Optional built-in TLS (otherwise terminate TLS at a reverse proxy).
 def _app_path(path):
     path = (path or '').strip()
-    return path if not path or os.path.isabs(path) else os.path.join(os.path.dirname(os.path.abspath(__file__)), path)
+    return path if not path or os.path.isabs(path) else os.path.join(BASE_DIR, path)
 
 
 SSL_CERTFILE = _app_path(os.environ.get('SSL_CERTFILE', ''))

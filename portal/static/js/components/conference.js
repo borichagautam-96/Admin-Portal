@@ -505,7 +505,7 @@ const ConferenceComponent = {
           ${this.selectionPhase === 1 ? `
             <strong style="color: var(--primary);">Start time set to ${esc(this.formData.start_time)}. Now click the time you want to end at in ${esc(this.formData.conference_room_name)}.</strong>
           ` : `
-            <strong>Pick a time:</strong> drag across free slots on the timetable below, or click the start slot, then the time you want to end at (10:00 then 15:00 books 10:00 to 15:00).
+            <strong>Pick a time:</strong> drag across free slots on the timetable below, or click the first slot, then the last slot you want (both are included).
           `}
         </span>
       </div>
@@ -711,7 +711,7 @@ const ConferenceComponent = {
       if (this.selectionPhase === 1) {
         helperEl.innerHTML = `<strong style="color: var(--primary);">Start time set to ${esc(this.formData.start_time)}. Now click the time you want to end at in ${esc(this.formData.conference_room_name)}.</strong>`;
       } else {
-        helperEl.innerHTML = `<strong>Pick a time:</strong> drag across free slots on the timetable below, or click the start slot, then the time you want to end at (10:00 then 15:00 books 10:00 to 15:00).`;
+        helperEl.innerHTML = `<strong>Pick a time:</strong> drag across free slots on the timetable below, or click the first slot, then the last slot you want (both are included).`;
       }
     }
 
@@ -956,15 +956,10 @@ const ConferenceComponent = {
       const roomData = this.allRoomsAvailability.find(ra => ra.room.id === roomId);
       const timeline = roomData?.timeline || [];
 
-      // The first click picks the start cell. A later second click picks the END TIME
-      // (the time printed on that cell), so 10:00 then 15:00 books exactly 10:00-15:00:
-      // the cells covered are the ones before the clicked one. The last cell of the day
-      // has no cell after it, so it keeps itself. Clicking the same or an earlier cell
-      // covers both clicked cells.
+      // Both clicked cells are part of the booking (the blue strip runs from the first
+      // clicked cell to the second, inclusive), in either click order.
       const minIdx = Math.min(idx1, idx2);
-      let maxIdx = Math.max(idx1, idx2);
-      const endAtClickedStart = idx2 > idx1 && idx2 < timeline.length - 1;
-      if (endAtClickedStart) maxIdx = idx2 - 1;
+      const maxIdx = Math.max(idx1, idx2);
 
       // Verify that NO slot in between is booked
       let hasBookedSlotInRange = false;

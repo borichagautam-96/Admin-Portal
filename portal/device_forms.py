@@ -19,7 +19,7 @@ import threading
 import uuid
 from datetime import date, datetime, timedelta
 
-import mailer
+from portal import mailer
 
 ADMIN_ROLES = ('SUPER_ADMIN', 'ADMIN_EXECUTIVE', 'ADMIN_MANAGER', 'ADMIN_SUPERVISOR')
 

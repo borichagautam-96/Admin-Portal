@@ -1,7 +1,7 @@
-import email_service
-import mailer
-import device_forms
-import feedback
+from portal import email_service
+from portal import mailer
+from portal import device_forms
+from portal import feedback
 """
 Database initialization and data access layer for Corporate Admin Services Portal.
 Uses standard library sqlite3 with foreign keys and transactional integrity.
@@ -15,7 +15,7 @@ from datetime import datetime, date, timedelta
 # Allow deployments/tests to point at an isolated database file.
 # (The test suite sets ADMIN_PORTAL_DB to a temp snapshot so it never
 # writes to the production database.)
-DB_FILE = os.environ.get('ADMIN_PORTAL_DB') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'admin_portal.db')
+DB_FILE = os.environ.get('ADMIN_PORTAL_DB') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'admin_portal.db')
 
 def get_db():
     conn = sqlite3.connect(DB_FILE, check_same_thread=False)
@@ -1214,7 +1214,7 @@ def ensure_bootstrap_admin(conn):
     once; afterwards the password can be changed in User Management and is never reset by a restart.
     Returns a short message for the start-up log, or None when nothing is configured.
     """
-    import passwords
+    from portal import passwords
     ps = os.environ.get('BOOTSTRAP_ADMIN_PS', '').strip().upper()
     password = os.environ.get('BOOTSTRAP_ADMIN_PASSWORD', '')
     if not ps or not password:
@@ -1313,6 +1313,6 @@ def delete_user(conn, user_id):
 
 def set_user_password(conn, user_id, password):
     """Store a (hashed) local password for a user."""
-    import passwords
+    from portal import passwords
     conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (passwords.hash_password(password), user_id))
     conn.commit()

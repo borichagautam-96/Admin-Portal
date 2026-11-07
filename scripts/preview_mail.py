@@ -2,8 +2,8 @@
 Write sample portal mails as web pages, framed like an Outlook reading pane, so they can be looked at (and shown
 to others) without sending anything.
 
-    python tools/preview_mail.py            # writes mail_samples/*.html
-    python tools/preview_mail.py --png      # also writes a picture of each one (needs playwright + Edge)
+    python scripts/preview_mail.py            # writes samples/mail/*.html
+    python scripts/preview_mail.py --png      # also writes a picture of each one (needs playwright + Edge)
 
 Open the files in a browser. The body is the exact HTML the portal sends. Desktop Outlook draws mail with the Word
 engine instead of a browser, so the portal's mail uses table layouts and inline styles that both render alike.
@@ -17,8 +17,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import env_loader  # noqa: F401,E402
-import mailer      # noqa: E402
+from portal import env_loader  # noqa: F401,E402
+from portal import mailer      # noqa: E402
 
 DASH = mailer.DASH
 
@@ -96,7 +96,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--png', action='store_true', help='also save a picture of each sample')
     args = parser.parse_args()
-    out = os.path.join(ROOT, 'mail_samples')
+    out = os.path.join(ROOT, 'samples', 'mail')
     os.makedirs(out, exist_ok=True)
     paths = []
     for key in SAMPLES:

@@ -24,9 +24,9 @@ os.environ['ADMIN_PORTAL_DB'] = _DB
 os.environ['MODE'] = 'development'
 sys.path.insert(0, ROOT)
 
-import db        # noqa: E402
-import mailer    # noqa: E402
-import server    # noqa: E402
+from portal import db        # noqa: E402
+from portal import mailer    # noqa: E402
+from portal import server    # noqa: E402
 
 RECEIVED = []        # (recipient, raw message) for everything the stand-in relay accepted
 
@@ -166,7 +166,7 @@ class MailerTests(unittest.TestCase):
             self.assertIn(needle, row['body_text'])
 
     def test_laptop_gate_pass_letter(self):
-        import device_forms
+        from portal import device_forms
         form = {'form_type': 'laptop_gate_pass'}
         if 'laptop_gate_pass' not in device_forms.FORM_TYPES:
             form = {'form_type': next(k for k, v in device_forms.FORM_TYPES.items() if v['kind'] == 'laptop')}
@@ -269,7 +269,7 @@ class MailerTests(unittest.TestCase):
 
     def test_admin_outbox_endpoint_is_admin_only(self):
         # structural check: the route exists and is guarded like the other admin settings routes
-        with open(os.path.join(ROOT, 'server.py'), encoding='utf-8') as handle:
+        with open(os.path.join(ROOT, 'portal', 'server.py'), encoding='utf-8') as handle:
             src = handle.read()
         block = src.split("path == '/api/mail/outbox'", 1)[1][:200]
         self.assertIn('_is_admin', block)

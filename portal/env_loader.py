@@ -9,7 +9,8 @@ Import this module before anything that reads os.environ at import time.
 
 import os
 
-_ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ENV_PATH = os.path.join(PROJECT_ROOT, '.env')
 
 
 def load(path=_ENV_PATH):

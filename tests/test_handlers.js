@@ -31,7 +31,7 @@ const sandbox = {
   parseInt, parseFloat, unescape, Number, String, Object,
 };
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'handlers.js'), 'utf8'), sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'portal', 'static', 'js', 'handlers.js'), 'utf8'), sandbox);
 const { run } = sandbox.window.Handlers;
 
 const el = new FakeElement({ value: '09:15', checked: true, dataset: {} });

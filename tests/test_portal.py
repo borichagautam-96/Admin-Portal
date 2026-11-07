@@ -41,8 +41,8 @@ if os.path.exists(_TEST_DB):
 # (no copy of the live database: the tests start from a freshly seeded one)
 os.environ['ADMIN_PORTAL_DB'] = _TEST_DB
 
-import db
-import server
+from portal import db
+from portal import server
 
 TEST_PORT = 8124
 
@@ -1479,28 +1479,28 @@ class PortalBackendTests(unittest.TestCase):
 
     def test_car_booking_navigation_tab(self):
         """Verify Car Booking navigation tab and quick action links direct to the external car booking portal."""
-        index_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'static', 'index.html')
+        index_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'portal', 'static', 'index.html')
         with open(index_path, 'r', encoding='utf-8') as f:
             html = f.read()
         self.assertIn('https://vpwpdecom.ltdic.com/portal/Car-Booking/#/login', html)
         self.assertIn('id="navItemCarBooking"', html)
         self.assertIn('Car Booking', html)
 
-        dashboard_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'static', 'js', 'components', 'dashboard.js')
+        dashboard_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'portal', 'static', 'js', 'components', 'dashboard.js')
         with open(dashboard_path, 'r', encoding='utf-8') as f:
             js = f.read()
         self.assertIn('https://vpwpdecom.ltdic.com/portal/Car-Booking/#/login', js)
 
     def test_bus_booking_navigation_tab(self):
         """Verify Employee Bus Booking Portal navigation tab and quick action links direct to the external bus booking portal."""
-        index_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'static', 'index.html')
+        index_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'portal', 'static', 'index.html')
         with open(index_path, 'r', encoding='utf-8') as f:
             html = f.read()
         self.assertIn('https://vpwpdecom.ltdic.com/portal/ECBS', html)
         self.assertIn('id="navItemBusBooking"', html)
         self.assertIn('Employee Bus Booking Portal', html)
 
-        dashboard_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'static', 'js', 'components', 'dashboard.js')
+        dashboard_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'portal', 'static', 'js', 'components', 'dashboard.js')
         with open(dashboard_path, 'r', encoding='utf-8') as f:
             js = f.read()
         self.assertIn('https://vpwpdecom.ltdic.com/portal/ECBS', js)

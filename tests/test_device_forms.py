@@ -24,9 +24,9 @@ os.environ['ADMIN_PORTAL_DB'] = _DB
 os.environ['MODE'] = 'development'
 sys.path.insert(0, ROOT)
 
-import db        # noqa: E402
-import ad_auth   # noqa: E402
-import server    # noqa: E402
+from portal import db        # noqa: E402
+from portal import ad_auth   # noqa: E402
+from portal import server    # noqa: E402
 
 PORT = 5079
 LAPTOP = {'date_of_issue': '2026-11-01', 'valid_upto': '2027-05-01', 'name': 'Rahul Sharma', 'ps_no': 'EMP101',

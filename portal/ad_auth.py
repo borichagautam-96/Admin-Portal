@@ -23,8 +23,8 @@ import re
 import logging
 import unicodedata
 
-import env_loader  # noqa: F401  (loads .env before settings are read)
-import passwords
+from portal import env_loader  # noqa: F401  (loads .env before settings are read)
+from portal import passwords
 
 logger = logging.getLogger('AD_AUTH')
 
@@ -37,12 +37,12 @@ DEV_MODE = os.environ.get('MODE', '').strip().lower() == 'development'
 LDAP_DOMAINS = [
     {
         'name': 'ltdic',
-        'uri': os.environ.get('LDAP_URI_DIC', 'ldap://172.16.128.94'),
+        'uri': os.environ.get('LDAP_URI_DIC', 'ldap://dc1.example.com'),
         'search_base': 'dc=ltdic,dc=com',
     },
     {
         'name': 'ltsb',
-        'uri': os.environ.get('LDAP_URI_LTSB', 'ldap://172.16.212.51'),
+        'uri': os.environ.get('LDAP_URI_LTSB', 'ldap://dc2.example.com'),
         'search_base': 'dc=ltsb,dc=com',
     },
 ]

@@ -1,8 +1,8 @@
 """
 Check the mail relay from this computer by sending one formal sample letter.
 
-    python tools/send_test_mail.py first.last@company.com
-    python tools/send_test_mail.py first.last@company.com --event REQUEST_APPROVED
+    python scripts/send_test_mail.py first.last@company.com
+    python scripts/send_test_mail.py first.last@company.com --event REQUEST_APPROVED
 
 It uses the same settings as the portal (.env: SMTP_HOST, SMTP_PORT, SMTP_FROM ...), so when this works the
 portal's own mails will work too. Nothing is written to the database.
@@ -13,10 +13,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import env_loader  # noqa: F401,E402  (loads .env)
-import db  # noqa: E402
-import email_service  # noqa: E402
-import mailer  # noqa: E402
+from portal import env_loader  # noqa: F401,E402  (loads .env)
+from portal import db  # noqa: E402
+from portal import email_service  # noqa: E402
+from portal import mailer  # noqa: E402
 
 
 def main():

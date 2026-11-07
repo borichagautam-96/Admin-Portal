@@ -46,5 +46,5 @@ echo ================================================================
 echo Press Ctrl+C to stop the server.
 echo.
 
-%PY_CMD% server.py
+%PY_CMD% -m portal
 pause
