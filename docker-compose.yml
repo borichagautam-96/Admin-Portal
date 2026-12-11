@@ -1,37 +1,35 @@
-version: '3.8'
+# Corporate Admin Services Portal - Docker Compose
+#
+# Everything you may need to change lives in the .env file next to this one (copy .env.example to .env):
+# LDAP addresses, e-mail relay, port, certificates. Run it with ./deploy.sh (see README-RHEL.md), or directly:
+#     docker compose up -d
+#
+# Sign-in: the domain (LDAP) is asked first. If it does not know the PS number / refuses the password, or cannot be
+# reached, the password stored for that person in the database is used (User Management > local password).
+name: lt-admin-portal
 
 services:
   admin-portal:
+    image: lt-admin-portal:latest
     build: .
     container_name: lt-admin-portal
     restart: unless-stopped
-    ports:
-      # Publish on the loopback and put an HTTPS reverse proxy in front (see DEPLOYMENT_GUIDE.md, section 6),
-      # or change to "8000:8000" and set SSL_CERTFILE / SSL_KEYFILE to let the portal serve HTTPS itself.
-      - "127.0.0.1:8000:8000"
+    env_file:
+      - .env
     environment:
+      # fixed inside the container; the published port is PORTAL_PORT below
       - PORT=8000
+      - TZ=${TZ:-Asia/Kolkata}
       # NEVER set MODE=development in production: it skips the password check.
-      - LDAP_URI_DIC=ldap://dc1.example.com
-      - LDAP_URI_LTSB=ldap://dc2.example.com
-      # E-mail notifications through the company relay (.env is not part of the image, so they are set here)
-      - SMTP_ENABLED=true
-      - SMTP_HOST=smtp.example.com
-      - SMTP_PORT=25
-      - SMTP_USE_TLS=false
-      - SMTP_FROM=admin-portal@lntpes.com
-      # First Super Admin, created once on the first start. Set both in your shell or a .env file next to this file.
-      - BOOTSTRAP_ADMIN_PS=${BOOTSTRAP_ADMIN_PS:-}
-      - BOOTSTRAP_ADMIN_PASSWORD=${BOOTSTRAP_ADMIN_PASSWORD:-}
-      - PORTAL_URL=https://localhost:8000        # change to the address people really use
-      # LDAP is always encrypted (StartTLS or ldaps://). If your domain controllers use a private CA:
-      # - LDAP_CA_CERTS_FILE=/app/certs/corporate-ca.pem
-      # - SSL_CERTFILE=/app/certs/portal.crt
-      # - SSL_KEYFILE=/app/certs/portal.key
-      # - ALLOWED_ORIGINS=https://portal.example.com     # only when a proxy rewrites the Host header
+    ports:
+      # 0.0.0.0 = reachable from the network. Use 127.0.0.1 here when an HTTPS reverse proxy runs on this VM.
+      - "${PORTAL_BIND:-0.0.0.0}:${PORTAL_PORT:-8000}:8000"
     volumes:
-      - ./data:/app/data
-      # - ./certs:/app/certs:ro
+      # database + uploaded files: a named volume survives container recreation and needs no SELinux tweaks on RHEL
+      - portal-data:/app/data
+      # optional: your corporate CA bundle (LDAP_CA_CERTS_FILE) and the portal's own HTTPS certificate (SSL_CERTFILE / SSL_KEYFILE).
+      # ":z" lets SELinux (on by default on RHEL) share the folder with the container.
+      - ./certs:/app/certs:ro,z
     read_only: true
     tmpfs:
       - /tmp
@@ -39,3 +37,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  portal-data:
+    name: lt-admin-portal-data

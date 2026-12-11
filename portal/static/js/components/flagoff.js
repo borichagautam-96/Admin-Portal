@@ -34,17 +34,23 @@ const FlagOffComponent = {
   async init() {
     State.subscribe('viewChanged', (data) => {
       if (data.viewName === 'flagoff') {
-        if (!this.editRequestId) {
+        if (!this.editRequestId && !this._keepForm) {
           this.resetForm();
         }
+        this._keepForm = false;
         this.render();
+      } else if (this.editRequestId) {
+        // left the form without saving: that edit is over. Coming back starts a fresh form; keeping the old one would show
+        // the previous request's numbers and a later Submit would quietly overwrite that request.
+        this.resetForm();
       }
     });
   },
 
-  loadForEdit(req) {
-    this.editRequestId = req.id;
-    this.editRequestNumber = req.request_number;
+  // asCopy: fill the form from an earlier request but start a NEW one ("Book again").
+  loadForEdit(req, asCopy = false) {
+    this.editRequestId = asCopy ? null : req.id;
+    this.editRequestNumber = asCopy ? null : req.request_number;
     const fo = req.flag_off_request || {};
     const srvs = req.flag_off_services || {};
     const it = req.flag_off_it_support || {};
@@ -82,6 +88,10 @@ const FlagOffComponent = {
       }
     };
 
+    if (asCopy) {
+      this.formData.request_date = State.todayKey();
+      this._keepForm = true;
+    }
     State.setView('flagoff');
   },
 
@@ -229,7 +239,7 @@ const FlagOffComponent = {
                 <option value="0" ${!it.pa_system_required ? 'selected' : ''}>No</option>
                 <option value="1" ${it.pa_system_required ? 'selected' : ''}>Yes</option>
               </select>
-              <span class="form-help">Public Address sound system, podium & microphones</span>
+              <span class="form-help">Public Address sound system, podium & microphones. Yes emails the IT team when the request is submitted.</span>
             </div>
 
             <div class="form-group">

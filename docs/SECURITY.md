@@ -8,7 +8,7 @@ Run the whole security suite with `python tests/run_all.py`.
 
 | Control | Where | Test |
 | :--- | :--- | :--- |
-| PS number + domain password verified by LDAP bind; only admin-created accounts can sign in | `ad_auth.py` | `test_ldap_login.py` |
+| PS number + domain password verified by LDAP bind; a domain-verified person gets an Employee account automatically (switch off with `AUTO_CREATE_DOMAIN_USERS=false`); deactivated accounts stay blocked | `ad_auth.py` | `test_ldap_login.py` |
 | LDAP password only over an encrypted channel (StartTLS or `ldaps://`), certificate validated, fails closed | `ad_auth._open_connection` | `test_security.py::test_ldap_refuses_to_send_the_password_unencrypted` |
 | Development mode (no password check) is loopback-only | `server.run_server` | `test_security.py::test_dev_mode_binds_to_loopback` |
 | Failed-login throttling: per PS+address, per PS, and per address (spraying) with audit trail | `server._login_throttled` | `test_login_throttling`, `test_password_spraying_across_accounts_is_throttled`, `test_failed_logins_are_audited` |
@@ -48,7 +48,8 @@ Run the whole security suite with `python tests/run_all.py`.
 * Errors are generic; stack traces and SQL errors stay in the server log. `test_errors_never_leak_internals`.
 * Fonts are self-hosted; the page makes no third-party requests.
 * Server banner does not reveal the Python version.
-* Laptop & Mobile Forms (`device_forms.py`, `/api/device-forms`) follow the same rules as the rest of the API: login, CSRF and rate limiting come first; only the initiator can read or edit their own form (drafts and returned forms only); only the chosen DH, or a Super Admin, can decide a pending form; the registry, expiry report and Security Console need an admin role or an explicit grant; every field is whitelisted, trimmed and type-checked on the server. `tests/test_device_forms.py`.
+* Removing an attachment (`DELETE /api/attachments/<id>`) needs a login and the security token, is limited to the request's owner or an admin (an admin only, once the request is finished), deletes the stored file as well as the record, and is written to the audit trail. `tests/test_attachments.py`.
+* Laptop & Mobile Forms (`device_forms.py`, `/api/device-forms`) follow the same rules as the rest of the API: login, CSRF and rate limiting come first; only the initiator can read or edit their own form (drafts and returned forms only); only a Department Head can approve, and only the one the initiator chose can decide a pending form (administrators and Super Admins cannot, and approving cannot be granted); a waiting form can be handed to another Department Head by its initiator, or by an administrator once the chosen one is deactivated or no longer a Department Head, and every hand-over is written to the form's history and notified; the registry, expiry report and Security Console need an admin role or an explicit grant; every field is whitelisted, trimmed and type-checked on the server. `tests/test_device_forms.py`.
 
 ## Residual items to know about
 

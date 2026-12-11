@@ -93,8 +93,10 @@ const SidebarComponent = {
     document.querySelectorAll('.nav-item').forEach(el => {
       if (el.dataset.view === viewName) {
         el.classList.add('active');
+        el.setAttribute('aria-current', 'page');         // read out as "current page" by screen readers
       } else {
         el.classList.remove('active');
+        el.removeAttribute('aria-current');
       }
     });
 

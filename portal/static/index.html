@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- The portal has its own light and dark themes; this stops browsers from force-darkening the page on their own -->
+  <meta name="color-scheme" content="light dark">
   <title>SSC Admin Portal | Larsen & Toubro</title>
   <meta name="description" content="Centralized administration portal for conference room bookings, pantry service requests, and project flag-off ceremonies.">
   
@@ -10,18 +12,24 @@
   <link rel="stylesheet" href="css/fonts.css?v=1.1">
 
   <!-- Design System & Stylesheets -->
-  <link rel="stylesheet" href="css/styles.css?v=7.12">
-  <link rel="stylesheet" href="css/components.css?v=7.16">
-  <link rel="stylesheet" href="css/calendar.css?v=7.6">
+  <link rel="stylesheet" href="css/styles.css?v=7.33">
+  <link rel="stylesheet" href="css/components.css?v=7.37">
+  <link rel="stylesheet" href="css/calendar.css?v=7.27">
   <link rel="stylesheet" href="css/theme-lt.css?v=2.2">
-  <link rel="stylesheet" href="css/theme-lt-v2.css?v=9.20">
+  <link rel="stylesheet" href="css/theme-lt-v2.css?v=9.80">
   <link rel="stylesheet" href="css/fx.css?v=1.6">
-  <link rel="stylesheet" href="css/deviceForms.css?v=1.3">
-  <link rel="stylesheet" href="css/feedback.css?v=1.3">
+  <link rel="stylesheet" href="css/deviceForms.css?v=1.25">
+  <link rel="stylesheet" href="css/feedback.css?v=1.24">
+  <link rel="stylesheet" href="css/glass.css?v=3.63">
+  <link rel="stylesheet" href="css/dashboard.css?v=1.62">
+  <link rel="stylesheet" href="css/features.css?v=1.63">
+  <link rel="stylesheet" href="css/dark.css?v=1.60">
+  <link rel="stylesheet" href="css/depth.css?v=1.46">
+  <link rel="stylesheet" href="css/buttons.css?v=1.56">
   <link rel="icon" type="image/png" href="assets/lt_logo.png">
 
   <!-- Immediate Theme & Sidebar Flash Prevention -->
-  <script src="js/boot.js?v=1.1"></script>
+  <script src="js/boot.js?v=1.65"></script>
 </head>
 <body>
   <!-- Active Directory Login View -->
@@ -51,7 +59,7 @@
           <span class="nav-label">Home / Switch Module</span>
         </a>
 
-        <a class="nav-item active" data-view="dashboard" id="navItemDashboard" title="Dashboard">
+        <a class="nav-item active" href="#" data-view="dashboard" id="navItemDashboard" title="Dashboard">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
           </div>
@@ -60,49 +68,49 @@
 
         <div class="nav-section-title" id="navModuleTitle">Service Requests</div>
 
-        <a class="nav-item" data-view="conference" id="navItemConference" data-module="conference" title="Conference Room Booking">
+        <a class="nav-item" href="#" data-view="conference" id="navItemConference" data-module="conference" title="Conference Room Booking">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           </div>
           <span class="nav-label">Conference Room</span>
         </a>
 
-        <a class="nav-item" data-view="pantry" id="navItemPantry" data-module="pantry" title="Pantry Services">
+        <a class="nav-item" href="#" data-view="pantry" id="navItemPantry" data-module="pantry" title="Pantry Services">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
           </div>
           <span class="nav-label">Pantry Services</span>
         </a>
 
-        <a class="nav-item" data-view="flagoff" id="navItemFlagOff" data-module="flagoff" title="Flag Off Ceremony">
+        <a class="nav-item" href="#" data-view="flagoff" id="navItemFlagOff" data-module="flagoff" title="Flag Off Ceremony">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
           </div>
           <span class="nav-label">Flag Off Ceremony</span>
         </a>
 
-        <a class="nav-item" data-view="fat" id="navItemFat" data-module="fat" title="FATs Arrangements">
+        <a class="nav-item" href="#" data-view="fat" id="navItemFat" data-module="fat" title="FATs Arrangements">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
           </div>
           <span class="nav-label">FATs Arrangements</span>
         </a>
 
-        <a class="nav-item" data-view="industrialVisit" id="navItemIndustrialVisit" data-module="industrialVisit" title="Industrial Visit Arrangement">
+        <a class="nav-item" href="#" data-view="industrialVisit" id="navItemIndustrialVisit" data-module="industrialVisit" title="Industrial Visit Arrangement">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 20h20"/><path d="M6 20V8l6-4 6 4v12"/><path d="M10 12h4"/></svg>
           </div>
           <span class="nav-label">Industrial Visit</span>
         </a>
 
-        <a class="nav-item" data-view="stationery" id="navItemStationery" data-module="stationery" title="Stationery Requirement">
+        <a class="nav-item" href="#" data-view="stationery" id="navItemStationery" data-module="stationery" title="Stationery Requirement">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
           </div>
           <span class="nav-label">Stationery Requirement</span>
         </a>
 
-        <a class="nav-item" data-view="deviceForms" id="navItemDeviceForms" data-module="laptopMobile" title="Laptop & Mobile Forms">
+        <a class="nav-item" href="#" data-view="deviceForms" id="navItemDeviceForms" data-module="laptopMobile" title="Laptop & Mobile Forms">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="14" height="10" rx="1.5"/><path d="M1 19h16"/><rect x="18" y="8" width="4.5" height="9" rx="1"/></svg>
           </div>
@@ -135,21 +143,21 @@
           <span class="nav-label">Employee Bus Booking Portal <span style="font-size: 0.75rem; opacity: 0.7; margin-left: 2px;">↗</span></span>
         </a>
 
-        <a class="nav-item" data-view="my-requests" id="navItemMyRequests" title="My Requests">
+        <a class="nav-item" href="#" data-view="my-requests" id="navItemMyRequests" title="My Requests">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
           </div>
           <span class="nav-label">My Requests</span>
         </a>
 
-        <a class="nav-item" data-view="calendar" id="navItemCalendar" title="Schedule & Calendar">
+        <a class="nav-item" href="#" data-view="calendar" id="navItemCalendar" title="Schedule & Calendar">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           </div>
           <span class="nav-label">Schedule & Calendar</span>
         </a>
 
-        <a class="nav-item" data-view="feedback" id="navItemFeedback" title="Send or read feedback about this portal">
+        <a class="nav-item" href="#" data-view="feedback" id="navItemFeedback" title="Send or read feedback about this portal">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           </div>
@@ -159,21 +167,21 @@
         <!-- Admin Only Sections -->
         <div class="nav-section-title nav-admin-only">Admin Operations</div>
 
-        <a class="nav-item nav-admin-only" data-view="requests" id="navItemAllRequests" title="All Requests & Approvals">
+        <a class="nav-item nav-admin-only" href="#" data-view="requests" id="navItemAllRequests" title="All Requests & Approvals">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
           </div>
           <span class="nav-label">All Requests & Approvals</span>
         </a>
 
-        <a class="nav-item nav-admin-only" data-view="tasks" id="navItemTasks" title="Operations & Tasks">
+        <a class="nav-item nav-admin-only" href="#" data-view="tasks" id="navItemTasks" title="Operations & Tasks">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
           </div>
           <span class="nav-label">Operations & Tasks</span>
         </a>
 
-        <a class="nav-item nav-admin-only" data-view="reports" id="navItemReports" title="Reports & Analytics">
+        <a class="nav-item nav-admin-only" href="#" data-view="reports" id="navItemReports" title="Reports & Analytics">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           </div>
@@ -183,21 +191,21 @@
         <!-- Super Admin Only Sections -->
         <div class="nav-section-title nav-superadmin-only">System Administration</div>
 
-        <a class="nav-item nav-admin-only" data-view="usermanagement" id="navItemUserManagement" title="User Management">
+        <a class="nav-item nav-admin-only" href="#" data-view="usermanagement" id="navItemUserManagement" title="User Management">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </div>
           <span class="nav-label">User Management</span>
         </a>
 
-        <a class="nav-item nav-superadmin-only" data-view="masterdata" id="navItemMasterData" title="Master Data">
+        <a class="nav-item nav-superadmin-only" href="#" data-view="masterdata" id="navItemMasterData" title="Master Data">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
           </div>
           <span class="nav-label">Master Data</span>
         </a>
 
-        <a class="nav-item nav-superadmin-only" data-view="audit" id="navItemAudit" title="Audit Logs">
+        <a class="nav-item nav-superadmin-only" href="#" data-view="audit" id="navItemAudit" title="Audit Logs">
           <div class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
@@ -233,6 +241,14 @@
         </div>
 
         <div class="navbar-right">
+          <!-- Global search (Ctrl+K) -->
+          <button type="button" class="gs-trigger" id="globalSearchBtn" title="Search requests, rooms and people (Ctrl+K)" aria-label="Search (Ctrl+K)" data-onclick="SearchComponent.open()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span class="gs-trigger-text">Search</span>
+            <kbd class="gs-kbd">Ctrl K</kbd>
+          </button>
+
+
           <!-- Notification Bell -->
           <div style="position: relative;">
             <button class="btn btn-icon btn-outline" id="notifBellBtn" title="Notifications" style="position: relative;">
@@ -331,34 +347,42 @@
   <!-- Client JavaScript Modules -->
   <script src="js/security.js?v=1.1"></script>
   <script src="js/handlers.js?v=1.1"></script>
-  <script src="js/api.js?v=2.4"></script>
-  <script src="js/state.js?v=6.4"></script>
+  <script src="js/api.js?v=2.66"></script>
+  <script src="js/state.js?v=6.66"></script>
   <script src="js/components/profile.js?v=2.4"></script>
-  <script src="js/components/login.js?v=7.4"></script>
-  <script src="js/components/navbar.js?v=7.6"></script>
-  <script src="js/components/sidebar.js?v=6.9"></script>
-  <script src="js/components/hub.js?v=2.0"></script>
-  <script src="js/components/dashboard.js?v=6.9"></script>
-  <script src="js/components/conference.js?v=6.8"></script>
-  <script src="js/components/pantry.js?v=6.4"></script>
-  <script src="js/components/flagoff.js?v=6.2"></script>
-  <script src="js/components/fat.js?v=6.2"></script>
-  <script src="js/components/industrialVisit.js?v=6.2"></script>
-  <script src="js/components/deviceForms.js?v=1.8"></script>
-  <script src="js/components/stationery.js?v=6.2"></script>
-  <script src="js/components/requests.js?v=6.2"></script>
-  <script src="js/components/calendar.js?v=6.5"></script>
-  <script src="js/components/feedback.js?v=1.3"></script>
-  <script src="js/components/datepicker.js?v=2.2"></script>
-  <script src="js/components/timepicker.js?v=2.3"></script>
+  <script src="js/components/login.js?v=7.67"></script>
+  <script src="js/components/navbar.js?v=7.68"></script>
+  <script src="js/components/sidebar.js?v=6.12"></script>
+  <script src="js/components/hub.js?v=2.14"></script>
+  <script src="js/components/dashboard.js?v=6.71"></script>
+  <script src="js/components/roomFinder.js?v=1.12"></script>
+  <script src="js/components/conference.js?v=6.72"></script>
+  <script src="js/components/pantry.js?v=6.68"></script>
+  <script src="js/components/flagoff.js?v=6.65"></script>
+  <script src="js/components/fat.js?v=6.65"></script>
+  <script src="js/components/industrialVisit.js?v=6.65"></script>
+  <script src="js/components/deviceForms.js?v=1.16"></script>
+  <script src="js/components/stationery.js?v=6.65"></script>
+  <script src="js/components/requests.js?v=6.66"></script>
+  <script src="js/components/calendar.js?v=6.69"></script>
+  <script src="js/components/availability.js?v=1.62"></script>
+  <script src="js/components/search.js?v=1.62"></script>
+  <script src="js/components/feedback.js?v=1.4"></script>
+  <script src="js/components/datepicker.js?v=2.63"></script>
+  <script src="js/components/timepicker.js?v=2.64"></script>
   <script src="js/components/tasks.js?v=6.3"></script>
-  <script src="js/components/masterData.js?v=6.4"></script>
-  <script src="js/components/userManagement.js?v=7.5"></script>
-  <script src="js/components/reports.js?v=6.6"></script>
+  <script src="js/components/masterData.js?v=6.67"></script>
+  <script src="js/components/userManagement.js?v=7.64"></script>
+  <script src="js/charts.js?v=1.62"></script>
+  <script src="js/components/reports.js?v=6.69"></script>
+  <script src="js/components/analytics.js?v=1.62"></script>
+  <script src="js/components/ratings.js?v=1.28"></script>
   <script src="js/components/audit.js?v=6.2"></script>
-  <script src="js/components/modals.js?v=6.2"></script>
-  <script src="js/app.js?v=7.9"></script>
-  <script src="js/motion.js?v=2.5"></script>
-  <script src="js/fx.js?v=1.3"></script>
+  <script src="js/components/modals.js?v=6.51"></script>
+  <script src="js/app.js?v=7.71"></script>
+  <script src="js/motion.js?v=2.64"></script>
+  <script src="js/fx.js?v=1.4"></script>
+  <script src="js/glass.js?v=2.59"></script>
+  <script src="js/depth.js?v=1.46"></script>
 </body>
 </html>

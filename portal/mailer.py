@@ -86,11 +86,16 @@ EVENT_TONE = {
     'REQUEST_REJECTED': 'bad', 'REQUEST_CANCELLED': 'bad', 'STATIONERY_REJECTED': 'bad',
     'NEW_INCOMING_REQUEST': 'action', 'NEW_STATIONERY_REQUEST': 'action', 'RETURNED_FOR_CORRECTION': 'action',
     'TASK_ASSIGNED': 'action', 'PENDING_ESCALATION': 'action', 'REVISE_REQUEST': 'action',
+    'REQUEST_ASSIGNED': 'info',
 }
 
 
 def init_tables(conn):
     conn.executescript(TABLES)
+    try:                                        # letters to a team can carry Cc addresses; to_addr may hold several To addresses
+        conn.execute("ALTER TABLE mail_outbox ADD COLUMN cc_addr TEXT")
+    except Exception:
+        pass
     conn.commit()
 
 
@@ -112,6 +117,8 @@ EVENTS = {
                        'A booking has been modified by the requester and is awaiting your review.'),
     'TASK_ASSIGNED': ('Task Assigned', 'Request Assigned to You',
                       'A request has been assigned to you for fulfilment. Kindly arrange the required services.'),
+    'REQUEST_ASSIGNED': ('Update', 'Your Request Has Been Assigned',
+                         'Your request has been assigned to a member of the Administration team, who will arrange the required services.'),
     'STATUS_UPDATE': ('Update', 'Request In Progress',
                       'This is to inform you that the status of your request has changed.'),
     'REQUEST_COMPLETED': ('Completed', 'Request Completed',
@@ -393,6 +400,39 @@ def _address_for(addr):
     return redirect or addr
 
 
+# Letters to a person about their own request: the Admin team (To and Cc lists in Master Data) is copied.
+# Task assignments, escalations (already for admin staff) and Laptop & Mobile forms are not copied.
+ADMIN_COPY_EVENTS = frozenset((
+    'REQUEST_SUBMITTED', 'REQUEST_APPROVED', 'REQUEST_REJECTED', 'RETURNED_FOR_CORRECTION', 'REQUEST_ASSIGNED',
+    'STATUS_UPDATE', 'REQUEST_COMPLETED', 'REQUEST_CANCELLED', 'BOOKING_REMINDER',
+    'STATIONERY_SUBMITTED', 'STATIONERY_APPROVED', 'STATIONERY_ISSUED', 'STATIONERY_COMPLETED', 'STATIONERY_REJECTED',
+))
+
+
+def _admin_copy(conn, event, to_addr):
+    """Cc addresses for a letter to one person. Empty when the Admin switch is off or mail is redirected for testing."""
+    if event not in ADMIN_COPY_EVENTS or os.environ.get('MAIL_REDIRECT_TO', '').strip():
+        return []
+    team = email_service.get_admin_recipients(conn)
+    if not team['enabled']:
+        return []
+    seen = {to_addr.lower()}
+    copy = []
+    for addr in team['to'] + team['cc']:
+        if email_service._EMAIL.match(addr) and addr.lower() not in seen:
+            seen.add(addr.lower())
+            copy.append(addr)
+    return copy
+
+
+def user_address(conn, user_id):
+    """The mail address of an active user, or None."""
+    user = conn.execute("SELECT email, is_active FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not user or not user['is_active'] or not user['email'] or '~deleted~' in user['email']:
+        return None
+    return user['email'].strip()
+
+
 def queue_mail(conn, user_id, event, request_id, title, message, rows=None, detail=None):
     """Queue a letter for one user. Returns True when a mail was queued."""
     try:
@@ -412,11 +452,43 @@ def queue_mail(conn, user_id, event, request_id, title, message, rows=None, deta
         subject, text, html = compose(event, user['name'] or 'Colleague', title, letter.get('message', message), rows,
                                       intro=letter.get('intro'), outro=letter.get('outro'),
                                       button=letter.get('button') or 'Open in Portal', subject=letter.get('subject'))
-        conn.execute("""INSERT INTO mail_outbox (user_id, request_id, event, to_addr, subject, body_text, body_html)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)""", (user_id, request_id, event, to_addr, subject, text, html))
+        cc_addr = ', '.join(_admin_copy(conn, event, to_addr)) or None
+        conn.execute("""INSERT INTO mail_outbox (user_id, request_id, event, to_addr, cc_addr, subject, body_text, body_html)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", (user_id, request_id, event, to_addr, cc_addr, subject, text, html))
         return True
     except Exception as exc:                    # a mail problem must never break the request itself
         log.warning('Could not queue mail for user %s (%s): %s', user_id, event, exc)
+        return False
+
+
+def queue_team_mail(conn, to_list, cc_list, event, request_id, title, message, rows=None, detail=None, team_name='Administration Team'):
+    """Queue ONE letter for a team: every address in `to_list` is in To, every address in `cc_list` in Cc.
+    Returns True when a mail was queued (False when mail is off, switched off for this event, or nobody is listed)."""
+    try:
+        if not settings(conn)['enabled'] or event in _disabled_events():
+            return False
+        redirect = os.environ.get('MAIL_REDIRECT_TO', '').strip()
+        if redirect:                            # testing: everything goes to one address, nobody else is copied
+            to_list, cc_list = [redirect], []
+        to_list = [a for a in dict.fromkeys(a.strip() for a in (to_list or [])) if email_service._EMAIL.match(a)]
+        taken = {a.lower() for a in to_list}
+        cc_list = [a for a in dict.fromkeys(a.strip() for a in (cc_list or [])) if email_service._EMAIL.match(a) and a.lower() not in taken]
+        if not to_list:
+            return False
+        detail = detail or {}
+        letter = build_request_letter(conn, event, request_id, detail) if rows is None else {}
+        letter.update({k: v for k, v in detail.items() if k in ('subject', 'intro', 'outro', 'button', 'message')})
+        if rows is None:
+            rows = letter.get('rows') or (_request_rows(conn, request_id) + list(detail.get('rows') or []))
+        subject, text, html = compose(event, team_name, title, letter.get('message', message), rows,
+                                      intro=letter.get('intro'), outro=letter.get('outro'),
+                                      button=letter.get('button') or 'Open in Portal', subject=letter.get('subject'))
+        conn.execute("""INSERT INTO mail_outbox (user_id, request_id, event, to_addr, cc_addr, subject, body_text, body_html)
+                        VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)""",
+                     (request_id, event, ', '.join(to_list), ', '.join(cc_list) or None, subject, text, html))
+        return True
+    except Exception as exc:                    # a mail problem must never break the request itself
+        log.warning('Could not queue team mail (%s): %s', event, exc)
         return False
 
 
@@ -436,11 +508,17 @@ def _open(cfg):
     return server
 
 
-def _message(cfg, to_addr, subject, text, html):
+def _addresses(value):
+    return [a.strip() for a in str(value or '').split(',') if a.strip()]
+
+
+def _message(cfg, to_addr, subject, text, html, cc_addr=None):
     msg = MIMEMultipart('alternative')
     msg['Subject'] = Header(subject, 'utf-8')
     msg['From'] = formataddr((SENDER_NAME, cfg['from']))
     msg['To'] = to_addr
+    if cc_addr:
+        msg['Cc'] = cc_addr
     msg['Date'] = formatdate(localtime=True)
     msg['Message-ID'] = make_msgid(domain=(cfg['from'].split('@')[-1] or None))
     msg['Auto-Submitted'] = 'auto-generated'
@@ -491,8 +569,8 @@ def deliver_pending(conn):
     try:
         for row in rows:
             try:
-                server.send_message(_message(cfg, row['to_addr'], row['subject'], row['body_text'], row['body_html']),
-                                    cfg['from'], [row['to_addr']])
+                server.send_message(_message(cfg, row['to_addr'], row['subject'], row['body_text'], row['body_html'], row['cc_addr']),
+                                    cfg['from'], _addresses(row['to_addr']) + _addresses(row['cc_addr']))
                 conn.execute("UPDATE mail_outbox SET status = 'SENT', sent_at = datetime('now', 'localtime'), error = NULL, "
                              "attempts = attempts + 1 WHERE id = ?", (row['id'],))
                 sent += 1

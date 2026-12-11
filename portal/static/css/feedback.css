@@ -20,7 +20,7 @@
 }
 .fb-tab-count {
   min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-full); background: #DC2626; color: #fff;
-  font-size: 0.72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
 }
 
 /* ---- give feedback ---- */
@@ -32,7 +32,7 @@
 .fb-field { margin-bottom: 22px; }
 .fb-label { font-size: 0.86rem; font-weight: 600; color: var(--text-main); margin-bottom: 8px; }
 .fb-label .required, .fb-field .required { color: #DC2626; }
-.fb-count { margin-top: 4px; text-align: right; font-size: 0.74rem; color: var(--text-muted); }
+.fb-count { margin-top: 4px; text-align: right; font-size: 0.75rem; color: var(--text-muted); }
 
 .fb-stars { display: flex; gap: 6px; }
 .fb-star {
@@ -109,7 +109,7 @@
 .fb-mini.is-on { fill: #F59E0B; stroke: #F59E0B; }
 
 .fb-pill {
-  flex-shrink: 0; padding: 3px 10px; border-radius: var(--radius-full); font-size: 0.74rem; font-weight: 700;
+  flex-shrink: 0; padding: 3px 10px; border-radius: var(--radius-full); font-size: 0.75rem; font-weight: 700;
   background: var(--status-draft-bg); border: 1px solid var(--status-draft-border); color: var(--status-draft-text);
 }
 .fb-pill-new { background: var(--status-rejected-bg); border-color: var(--status-rejected-border); color: var(--status-rejected-text); }

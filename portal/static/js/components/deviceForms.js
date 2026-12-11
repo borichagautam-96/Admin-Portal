@@ -1,8 +1,8 @@
 /**
  * Corporate Admin Services Portal - Laptop & Mobile Forms
  *
- * Digital versions of four paper forms (Laptop Gate Pass, EMP Mobile Permission, TPC Mobile Without
- * Camera, TPC-01 Mobile Permission) with one Department-Head approval step, a printable official
+ * Digital versions of four paper forms (Laptop Gate Pass, Smart Mobile Phone - EMP, Non-Smart Mobile
+ * Phone (Without Camera), Smart Mobile Phone - TPC) with one Department-Head approval step, a printable official
  * form, a validity countdown and a Security Console. All rules are enforced by the server
  * (device_forms.py); this file only draws screens and sends what the person typed.
  */
@@ -10,24 +10,25 @@
 const DeviceFormsComponent = {
   containerId: 'deviceFormsView',
   meta: null,
-  tab: 'mine',          // mine | new | approvals | security | access
+  tab: 'mine',          // mine | new | approvals | stuck | security | access
   mode: 'list',         // list | edit | detail | employee
   mine: [],
   approvals: [],
+  stuck: [],
   current: null,        // the form shown in edit / detail mode
   security: { q: '', results: null, expiry: null, vfilter: 'all', registry: [], rstatus: 'all', rq: '', employee: null },
   access: { q: '', users: [] },
   busy: false,
 
   FORM_INFO: {
-    laptop_gate_pass: { icon: 'laptop', color: '#BE5B0C', tint: '#FFF1E3',
+    laptop_gate_pass: { icon: 'laptop', color: '#A64D08', tint: '#FFF1E3',
       desc: 'Gate pass to carry an SSC laptop and its accessories in and out of the complex.' },
     mobile_emp: { icon: 'phone', color: '#174C86', tint: '#E8EEF6',
-      desc: 'Permission for employees to bring cell phones inside SSC Talegaon.' },
+      desc: 'Permission for employees to bring a smart mobile phone inside SSC Talegaon. Valid for 1 year.' },
     mobile_tpc_nocam: { icon: 'phone-off', color: '#0F766E', tint: '#E3F4F1',
-      desc: 'Contractor requisition to bring a mobile without camera into the premises.' },
+      desc: 'Contractor permission to bring a non-smart mobile phone (without camera) into the premises. Valid for 6 months.' },
     mobile_tpc01: { icon: 'phone', color: '#6D28D9', tint: '#F1EBFC',
-      desc: 'Permission for TPC / contractor personnel to bring cell phones inside.' }
+      desc: 'Permission for TPC / contractor personnel to bring a smart mobile phone inside. Valid for 3 months.' }
   },
 
   ICONS: {
@@ -43,8 +44,9 @@ const DeviceFormsComponent = {
     'Present the phone for surprise check as and when asked by Security.'
   ],
 
+  // the device category comes from the form itself; the validity is fixed by the category (set by the server)
   ROW_FIELDS: [['name', 'Name'], ['ps_no', 'PS No'], ['cadre', 'Cadre'], ['dh', 'DH'], ['landline', 'Landline No'],
-    ['device', 'Device'], ['make', 'Make'], ['model', 'Model'], ['validity', 'Validity']],
+    ['make', 'Make'], ['model', 'Model'], ['validity', 'Validity']],
 
   init() {
     State.subscribe('viewChanged', (data) => {
@@ -78,12 +80,14 @@ const DeviceFormsComponent = {
     if (tab === 'approvals' && !this.meta.can_approve) tab = 'mine';
     if (tab === 'security' && !this.meta.can_security) tab = 'mine';
     if (tab === 'access' && !this.meta.is_admin) tab = 'mine';
+    if (tab === 'stuck' && !this.meta.is_admin) tab = 'mine';
     this.tab = tab;
     this.mode = 'list';
     this.current = null;
     try {
       if (tab === 'mine') this.mine = (await this.call('GET', '?scope=mine')).forms;
       if (tab === 'approvals') this.approvals = (await this.call('GET', '?scope=approvals')).forms;
+      if (tab === 'stuck') this.stuck = (await this.call('GET', '?scope=stuck')).forms;
       if (tab === 'security') await this.loadSecurity();
       if (tab === 'access') await this.loadAccess();
     } catch (e) {
@@ -125,7 +129,8 @@ const DeviceFormsComponent = {
   },
 
   statusPillHtml(f) {
-    return `<span class="status-pill status-${esc(this.statusClass(f.status))}">${esc(f.status_label)}</span>`;
+    const stuckHtml = f.stuck ? ' <span class="df-stuck-tag" title="The chosen Department Head can no longer approve this form">Approver unavailable</span>' : '';
+    return `<span class="status-pill status-${esc(this.statusClass(f.status))}">${esc(f.status_label)}</span>${stuckHtml}`;
   },
 
   validityPillHtml(v) {
@@ -161,6 +166,7 @@ const DeviceFormsComponent = {
     else if (this.mode === 'employee') bodyHtml = this.employeeHtml();
     else if (this.tab === 'new') bodyHtml = this.newHtml();
     else if (this.tab === 'approvals') bodyHtml = this.approvalsHtml();
+    else if (this.tab === 'stuck') bodyHtml = this.stuckHtml();
     else if (this.tab === 'security') bodyHtml = this.securityHtml();
     else if (this.tab === 'access') bodyHtml = this.accessHtml();
     else bodyHtml = this.mineHtml();
@@ -192,6 +198,7 @@ const DeviceFormsComponent = {
       tabHtml('mine', 'My Forms'),
       tabHtml('new', 'New Form'),
       this.meta.can_approve ? tabHtml('approvals', 'Approvals', this.meta.pending_count) : '',
+      this.meta.is_admin && (this.meta.stuck_count || this.tab === 'stuck') ? tabHtml('stuck', 'Needs an approver', this.meta.stuck_count) : '',
       this.meta.can_security ? tabHtml('security', 'Security Console') : '',
       this.meta.is_admin ? tabHtml('access', 'Access') : ''
     ].join('');
@@ -254,6 +261,14 @@ const DeviceFormsComponent = {
     }
     return this.tableHtml(['Form No.', 'Form', 'Requested by', 'Status', 'Validity', 'Submitted', ''],
       this.formRowsHtml(this.approvals, { showOwner: true, review: true }));
+  },
+
+  stuckHtml() {
+    if (!this.stuck.length) {
+      return this.emptyHtml('Every waiting form has an approver', 'Forms whose Department Head was deactivated or lost the role appear here so you can hand them to someone else.');
+    }
+    return this.tableHtml(['Form No.', 'Form', 'Requested by', 'Status', 'Validity', 'Submitted', ''],
+      this.formRowsHtml(this.stuck, { showOwner: true, review: true }));
   },
 
   newHtml() {
@@ -358,6 +373,20 @@ const DeviceFormsComponent = {
     return this.fieldHtml('row_' + i + '_' + key, label, opts);
   },
 
+  /* the fixed validity of a mobile category: EMP 1 Year, Non-Smart 6 Months, TPC 3 Months */
+  validityLabel(formType) {
+    return (this.meta.form_types.find((t) => t.key === formType) || {}).validity_label || '';
+  },
+
+  fixedValidityHtml() {
+    const label = this.validityLabel(this.current.form_type);
+    return `<div class="dfe-field">
+      <span class="dfe-label">Validity</span>
+      <div class="form-input dfe-input dfe-fixed" aria-readonly="true">${esc(label)}</div>
+      <div class="dfe-hint">Fixed for this category, counted from the DH approval date</div>
+    </div>`;
+  },
+
   personsHtml() {
     const count = this.personCount();
     const cards = [];
@@ -368,10 +397,9 @@ const DeviceFormsComponent = {
         <div class="dfe-person-head"><span class="dfe-person-no">${esc(i + 1)}</span><strong>Person ${esc(i + 1)}</strong><span class="df-spacer"></span>${removeHtml}</div>
         <div class="dfe-grid dfe-grid-3">
           ${this.personFieldHtml(i, 'name', 'Name', { required: i === 0 })}${this.personFieldHtml(i, 'ps_no', 'PS No')}${this.personFieldHtml(i, 'cadre', 'Cadre')}
-          ${this.personFieldHtml(i, 'dh', 'DH')}${this.personFieldHtml(i, 'landline', 'Landline No')}${this.personFieldHtml(i, 'device', 'Device', { placeholder: 'e.g. Smartphone' })}
-          ${this.personFieldHtml(i, 'make', 'Make')}${this.personFieldHtml(i, 'model', 'Model')}${this.personFieldHtml(i, 'validity', 'Validity', { placeholder: 'e.g. 6 months' })}
+          ${this.personFieldHtml(i, 'dh', 'DH')}${this.personFieldHtml(i, 'landline', 'Landline No')}${this.personFieldHtml(i, 'make', 'Make')}
+          ${this.personFieldHtml(i, 'model', 'Model')}${this.fixedValidityHtml()}
         </div>
-        <div class="dfe-quick">Validity: ${['3 months', '6 months', '1 year'].map((t) => `<button type="button" class="dfe-chip dfe-chip-sm" data-onclick="DeviceFormsComponent.setValue(${jsArg('row_' + i + '_validity')}, ${jsArg(t)})">${esc(t)}</button>`).join('')}</div>
       </div>`);
     }
     const cardsHtml = cards.join('');
@@ -415,14 +443,15 @@ const DeviceFormsComponent = {
         ${this.fieldHtml('representative', 'Name of Representative', { required: true })}
         ${this.fieldHtml('vendor_code', 'Vendor Code')}
       </div>`;
-      const deviceHtml = `<div class="dfe-grid">
+      const deviceHtml = `<div class="dfe-grid dfe-grid-3">
         ${this.fieldHtml('mobile_number', 'Mobile Number', { placeholder: '10-digit number', max: 15 })}
         ${this.fieldHtml('make_model', 'Mobile Instrument Make / Model', { hint: 'The phone must have no camera.' })}
+        ${this.fixedValidityHtml()}
       </div>`;
       const certHtml = `<label class="dfe-agree ${d.certification_agreed ? 'is-on' : ''}">
         <input type="checkbox" data-k="certification_agreed" ${d.certification_agreed ? 'checked' : ''}>
         <span><strong>I certify compliance with SSC Talegaon rules.</strong>
-        <small>The mobile is brought into the premises for official use only. No picture or video will be taken inside the premises. Validity must not exceed 6 months.</small></span>
+        <small>The mobile is brought into the premises for official use only. No picture or video will be taken inside the premises. The permission is valid for 6 months.</small></span>
       </label>`;
       return this.sectionHtml(1, 'Company', 'The contractor and the person bringing the phone.', companyHtml)
         + this.sectionHtml(2, 'Mobile device', 'The instrument that will be brought inside.', deviceHtml)
@@ -450,7 +479,7 @@ const DeviceFormsComponent = {
     const n = this.sectionCount() + 1;
     if (!list.length) {
       return this.sectionHtml(n, 'Approver (DH)', 'Who will approve this request.',
-        '<div class="df-note">No approvers are available yet. Ask an administrator to grant approver access.</div>');
+        '<div class="df-note">No Department Head is set up yet. Ask an administrator to give the Department Head role to the right person (User Management).</div>');
     }
     let pickerHtml;
     if (list.length <= 8) {
@@ -458,14 +487,14 @@ const DeviceFormsComponent = {
         const initials = a.name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
         return `<button type="button" class="dfe-appr ${a.id === selected ? 'is-on' : ''}" data-appr="${esc(a.id)}" data-onclick="DeviceFormsComponent.pickApprover(${jsArg(a.id)})">
           <span class="dfe-avatar">${esc(initials)}</span>
-          <span class="dfe-appr-text"><strong>${esc(a.name)}</strong><small>${esc(a.department || a.designation || '')}</small></span>
+          <span class="dfe-appr-text"><strong>${esc(a.name)}</strong><span class="dfe-role">${esc(a.role || 'Approver')}</span><small>${esc(a.department || a.designation || '')}</small></span>
           <span class="dfe-tick" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12.5 10 17.5 19 7"/></svg></span>
         </button>`;
       }).join('');
       pickerHtml = `<div class="dfe-appr-grid" role="group" aria-label="Approver">${cardsHtml}</div><input type="hidden" id="dfApprover" value="${esc(selected)}">`;
     } else {
-      const optsHtml = list.map((a) => `<option value="${esc(a.id)}" ${a.id === selected ? 'selected' : ''}>${esc(a.name)}${a.department ? esc(' — ' + a.department) : ''}</option>`).join('');
-      pickerHtml = `<select class="form-select dfe-input" id="dfApprover"><option value="">— Select a DH —</option>${optsHtml}</select>`;
+      const optsHtml = list.map((a) => `<option value="${esc(a.id)}" ${a.id === selected ? 'selected' : ''}>${esc(a.name)}${esc(' — ' + (a.role || 'Approver') + (a.department ? ', ' + a.department : ''))}</option>`).join('');
+      pickerHtml = `<select class="form-select dfe-input" id="dfApprover"><option value="">— Select a Department Head —</option>${optsHtml}</select>`;
     }
     return this.sectionHtml(n, 'Approver (DH)', 'Choose the Department Head who will approve this request.', pickerHtml);
   },
@@ -481,8 +510,8 @@ const DeviceFormsComponent = {
     const returnedHtml = f.status === 'returned' ? `<div class="df-returned"><strong>↩ Returned by ${esc(f.approver ? f.approver.name : 'your DH')} — please correct and resubmit</strong>
       ${f.last_comment ? `<div>Remark: ${esc(f.last_comment)}</div>` : ''}<div class="df-muted">The same form number is kept.</div></div>` : '';
     const tip = kind === 'laptop' ? 'Gate passes are authorized only by Tier 3 and above. A copy is retained by Security at the Main Gate.'
-      : (kind === 'tpc' ? 'Approval must come from Tier 3 and above. Validity should not be more than 6 months.'
-        : 'Smartphones are permitted for 05 specific cases. The camera must not be used inside the premises.');
+      : (kind === 'tpc' ? 'Approval must come from Tier 3 and above. The permission is valid for 6 months.'
+        : 'Smartphones are permitted for 05 specific cases. The camera must not be used inside the premises. Valid for ' + this.validityLabel(f.form_type).toLowerCase() + '.');
     const stepsHtml = ['Your Department Head reviews the form', 'You are notified when it is approved, returned or rejected', 'Print the official form for Security']
       .map((t, i) => `<li><span>${esc(i + 1)}</span>${esc(t)}</li>`).join('');
     const fieldsHtml = this.editFieldsHtml();
@@ -1024,6 +1053,9 @@ const DeviceFormsComponent = {
           <button type="button" class="btn btn-success" data-onclick="DeviceFormsComponent.decide('approve')">Approve</button>
         </div>
       </div>` : '';
+    const stuckNoteHtml = f.stuck ? `<div class="df-returned df-stuck-note"><strong>Waiting on ${esc(f.approver ? f.approver.name : 'an approver')}, who can no longer approve this form.</strong>
+      ${f.can_reassign ? 'Choose another Department Head below.' : 'Ask the person who submitted it, or an administrator, to choose another Department Head.'}</div>` : '';
+    const reassignHtml = f.can_reassign ? this.reassignCardHtml(f) : '';
     const auditItemsHtml = (f.audit || []).map((a) => `
       <li><span class="df-audit-what">${esc(a.action)}</span> <span class="df-muted">by ${esc(a.user_name || 'System')} · ${esc(this.fmtStamp(a.created_at))}</span>
         ${a.details ? `<div class="df-audit-note">${esc(a.details)}</div>` : ''}</li>`).join('');
@@ -1045,13 +1077,65 @@ const DeviceFormsComponent = {
           ${this.kvHtml('Decision', this.fmtStamp(f.decision_at))}
           <div class="detail-item"><span class="detail-label">Validity</span><span class="detail-value">${this.validityPillHtml(f.validity)}</span></div>
         </div>
+        ${stuckNoteHtml}
         ${f.last_comment && f.status !== 'draft' ? `<div class="df-returned df-remark"><strong>DH remark:</strong> ${esc(f.last_comment)}</div>` : ''}
         <div class="df-sec-title">Form details</div>
         ${this.dataHtml(f)}
         ${actionsHtml}
       </div>
       ${actHtml}
+      ${reassignHtml}
       <div class="df-card"><div class="df-sec-title">History</div><ul class="df-audit">${auditHtml}</ul></div>`;
+  },
+
+  reassignCardHtml(f) {
+    const opts = f.reassign_options || [];
+    if (!opts.length) {
+      return `<div class="df-card df-reassign"><div class="df-sec-title">Change the approver</div>
+        <p class="df-muted">There is no other Department Head to hand this form to. Give the Department Head role to someone in User Management first.</p></div>`;
+    }
+    const optsHtml = opts.map((a) => {
+      const label = [a.name, a.department, a.employee_id ? '(' + a.employee_id + ')' : ''].filter(Boolean).join(', ');
+      return `<option value="${esc(a.id)}" data-name="${esc(a.name)}">${esc(label)}</option>`;
+    }).join('');
+    return `<div class="df-card df-reassign">
+      <div class="df-sec-title">Change the approver</div>
+      <div class="form-group"><label class="form-label" for="dfReassignTo">Send this form to</label>
+        <select class="form-select dfe-input" id="dfReassignTo"><option value="">— Select a Department Head —</option>${optsHtml}</select></div>
+      <div class="form-group"><label class="form-label" for="dfReassignWhy">Reason <span class="df-muted">(optional)</span></label>
+        <input class="form-input dfe-input" id="dfReassignWhy" maxlength="200" placeholder="For example: the previous DH has moved departments"></div>
+      <div class="df-foot"><span class="df-spacer"></span>
+        <button type="button" class="btn btn-primary" data-onclick="DeviceFormsComponent.reassign()">Send to this Department Head</button></div>
+    </div>`;
+  },
+
+  reassign() {
+    const to = document.getElementById('dfReassignTo');
+    const why = (document.getElementById('dfReassignWhy') || {}).value || '';
+    if (!to || !to.value) {
+      State.showToast('Choose a Department Head first.', 'error');
+      to?.focus();
+      return;
+    }
+    const name = to.options[to.selectedIndex].dataset.name || 'The chosen Department Head';
+    ModalsComponent.openGenericModal({
+      title: 'Change the approver?',
+      content: `<p>${esc(name)} will be asked to approve this form, and the previous approver will no longer see it.</p>`,
+      confirmLabel: 'Send',
+      confirmClass: 'btn-primary',
+      onConfirm: async () => {
+        try {
+          const r = await this.call('POST', `/${this.current.id}/reassign`, { approver_id: Number(to.value), reason: why });
+          ModalsComponent.closeModal();
+          State.showToast(r.message || 'Approver changed.', 'success');
+          try { this.meta = await this.call('GET', '/meta'); } catch (e) { /* keep the old counts */ }
+          await this.view(this.current.id);
+        } catch (e) {
+          ModalsComponent.closeModal();
+          State.showToast(e.message || 'Could not change the approver.', 'error');
+        }
+      }
+    });
   },
 
   decide(action) {
@@ -1122,13 +1206,14 @@ const DeviceFormsComponent = {
     }
     if (kind === 'tpc') {
       return `
-        <div class="dfd-title">REQUISITION FOR APPROVAL TO BRING MOBILE WITHOUT CAMERA<br>INSIDE SSC TALEGAON PREMISES</div>
+        <div class="dfd-title">PERMISSION FOR NON-SMART MOBILE PHONE (WITHOUT CAMERA)<br>INSIDE SSC TALEGAON PREMISES</div>
         <div class="dfd-sub">( Refer to circular 04/19 dated 20 Feb 2019)</div>
         <div class="dfd-line"><span class="dfd-num">1.</span><span class="dfd-lbl">Company&rsquo;s / Contractor&rsquo;s name :</span> ${this.paperHtml(d.company_name)}</div>
         <div class="dfd-line"><span class="dfd-num">2.</span><span class="dfd-lbl">Name of the Representative :</span> ${this.paperHtml(d.representative)}</div>
         <div class="dfd-line"><span class="dfd-num">3.</span><span class="dfd-lbl">Vendor Code</span> ${this.paperHtml(d.vendor_code)}</div>
         <div class="dfd-line"><span class="dfd-num">4.</span><span class="dfd-lbl">Mobile Number</span> ${this.paperHtml(d.mobile_number)}</div>
         <div class="dfd-line"><span class="dfd-num">5.</span><span class="dfd-lbl">Mobile Instrument Make/model :</span> ${this.paperHtml(d.make_model)}</div>
+        <div class="dfd-line"><span class="dfd-num">6.</span><span class="dfd-lbl">Validity :</span> ${this.paperHtml(d.validity || this.validityLabel(f.form_type))}</div>
         <div class="dfd-cert">I certify that above said mobile is brought into company premises for official use and I will follow all rules/regulations and instructions being issued by SSC Talegaon. I will not take any picture or video in the premises.</div>
         <div class="dfd-sign"><div>Date : <b>${esc(this.fmtDate(f.submitted_at))}</b></div><div>Signature <span class="dfd-sig">${esc(f.owner ? f.owner.name : '')}</span></div></div>
         <div class="dfd-center dfd-b" style="margin-top:20px">Recommended</div>
@@ -1140,13 +1225,17 @@ const DeviceFormsComponent = {
         <div class="dfd-notes" style="margin-top:20px"><b>Note.</b><ol type="a">
           <li>Approval to be obtained from Tier 3 and above.</li>
           <li>This requisition will be prepared in duplicate and to be submitted to Security Gate as applicable.</li>
-          <li>Validity should not be more than 6 months.</li></ol></div>
+          <li>Validity: 6 months from the date of approval.</li></ol></div>
         <div style="margin-top:18px;font-size:13.5px">Signature of Security Officer ______________________</div>
         <div class="dfd-foot">Doc. No: ${esc(f.doc_no)}</div>`;
     }
-    const rowsHtml = [0, 1, 2, 3, 4].map((i) => `<tr><td class="dfd-center">${esc(i + 1)}</td>${this.ROW_FIELDS.map(([k]) => `<td>${esc(d['row_' + i + '_' + k] || '')}</td>`).join('')}</tr>`).join('');
+    // a person's row shows the category validity even on an older form saved before it was fixed
+    const fixed = this.validityLabel(f.form_type);
+    const cellText = (i, k) => d['row_' + i + '_' + k] || (k === 'validity' && d['row_' + i + '_name'] ? fixed : '');
+    const rowsHtml = [0, 1, 2, 3, 4].map((i) => `<tr><td class="dfd-center">${esc(i + 1)}</td>${this.ROW_FIELDS.map(([k]) => `<td>${esc(cellText(i, k))}</td>`).join('')}</tr>`).join('');
+    const docTitle = f.form_type === 'mobile_tpc01' ? 'Permission for Smart Mobile Phone - TPC' : 'Permission for Smart Mobile Phone - EMP';
     return `
-      <div class="dfd-title">Permission for Cell Phone - SSC Talegaon</div>
+      <div class="dfd-title">${esc(docTitle)} - SSC Talegaon</div>
       <div class="dfd-sub">(Refer to Circular 04/19 dated 20 Feb 2019)</div>
       <div style="margin:14px 0;font-size:14px"><b><i>Department Name:</i></b> ${this.paperHtml(d.dept_name)} &nbsp;&nbsp; <b><i>SSC Talegaon &nbsp;Dep. Code :</i></b> ${this.paperHtml(d.dept_code)}</div>
       <table class="dfd-grid"><thead><tr><th style="width:4%">Ser</th>${this.ROW_FIELDS.map(([, label]) => `<th>${esc(label)}</th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table>
@@ -1384,18 +1473,17 @@ const DeviceFormsComponent = {
     const a = this.access;
     return `
       <div class="df-card">
-        <div class="df-sec-title">Who can approve and who is Security</div>
-        <p class="df-muted">Administrators can always approve and use the Security Console. Grant the same access to other people here.
-          Approvers appear in every initiator's "Select approver" list.</p>
+        <div class="df-sec-title">Who is Security</div>
+        <p class="df-muted">Only Department Heads can approve these forms (by role, set in User Management), and they appear in every initiator's
+          "Approver" list. Administrators can always use the Security Console. Grant the same access to other people here.</p>
         <form class="df-search" data-onsubmit="event.preventDefault(); DeviceFormsComponent.searchAccess()">
           <input class="form-input" id="dfAccessQ" type="search" placeholder="Search by name, employee ID or department" value="${esc(a.q)}" maxlength="80" autocomplete="off">
           <button type="submit" class="btn btn-primary">Search</button>
         </form>
-        ${a.users.length ? this.tableHtml(['Person', 'Department', 'Role', 'Can approve (DH)', 'Security Console'], a.users.map((u) => `<tr>
+        ${a.users.length ? this.tableHtml(['Person', 'Department', 'Role', 'Security Console'], a.users.map((u) => `<tr>
           <td><strong>${esc(u.name)}</strong><div class="df-muted">${esc(u.employee_id)}</div></td><td>${esc(u.department)}</td>
-          <td>${u.is_admin ? '<span class="df-muted">Administrator (always)</span>' : (u.is_dh ? '<span class="df-muted">Department Head (always)</span>' : 'Employee')}</td>
-          <td><label class="df-switch"><input type="checkbox" ${u.is_approver || u.is_admin || u.is_dh ? 'checked' : ''} ${u.is_admin || u.is_dh ? 'disabled' : ''} data-onchange="DeviceFormsComponent.setAccess(${jsArg(u.id)}, 'is_approver', this.checked)"><span></span></label></td>
-          <td><label class="df-switch"><input type="checkbox" ${u.is_security || u.is_admin ? 'checked' : ''} ${u.is_admin ? 'disabled' : ''} data-onchange="DeviceFormsComponent.setAccess(${jsArg(u.id)}, 'is_security', this.checked)"><span></span></label></td></tr>`).join('')) : `<p class="df-muted">${a.q ? 'Nobody matched.' : 'Nobody has been granted extra access yet. Search for a person to grant it.'}</p>`}
+          <td>${u.is_admin ? '<span class="df-muted">Administrator (always)</span>' : (u.is_dh ? '<span class="df-muted">Department Head (approves)</span>' : 'Employee')}</td>
+          <td><label class="df-switch"><input type="checkbox" ${u.is_security || u.is_admin ? 'checked' : ''} ${u.is_admin ? 'disabled' : ''} data-onchange="DeviceFormsComponent.setAccess(${jsArg(u.id)}, 'is_security', this.checked)"><span></span></label></td></tr>`).join('')) : `<p class="df-muted">${a.q ? 'Nobody matched.' : 'Nobody has been given Security Console access yet. Search for a person to grant it.'}</p>`}
       </div>`;
   },
 

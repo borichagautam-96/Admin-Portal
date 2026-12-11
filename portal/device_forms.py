@@ -1,15 +1,15 @@
 """
 Laptop & Mobile Forms module.
 
-Digital versions of four hard-copy forms (Laptop Gate Pass, EMP Mobile Permission, TPC Mobile
-Without Camera, TPC-01 Mobile Permission) with a single Department-Head (DH) approval step,
+Digital versions of four hard-copy forms (Laptop Gate Pass, Smart Mobile Phone - EMP, Non-Smart
+Mobile Phone (Without Camera), Smart Mobile Phone - TPC) with a single Department-Head (DH) approval step,
 sequential form numbers per category, a printable official form, a validity / expiry countdown
 and a Security Console.
 
 Everything lives under /api/device-forms and is called from server.py through handle().
 Authorization is enforced here, on the server:
   * the initiator can only see and edit their own forms (drafts / returned only);
-  * the chosen DH (or a Super Admin) can act on a form that is pending;
+  * only a Department Head can approve: the initiator picks one, and only the chosen DH can act on a pending form;
   * the Security Console is for admins and users granted security access.
 """
 import calendar
@@ -22,6 +22,7 @@ from datetime import date, datetime, timedelta
 from portal import mailer
 
 ADMIN_ROLES = ('SUPER_ADMIN', 'ADMIN_EXECUTIVE', 'ADMIN_MANAGER', 'ADMIN_SUPERVISOR')
+APPROVER_ROLE = 'DEPARTMENT_HEAD'      # the only role that can approve, return or reject these forms
 
 FORM_TYPES = {
     'laptop_gate_pass': {
@@ -30,23 +31,27 @@ FORM_TYPES = {
         'doc_no': 'Refer Circular 12 Dated 02 Apr 16',
         'prefix': 'LGP', 'kind': 'laptop', 'group': 'laptop',
     },
+    # mobile permissions have a fixed validity per category (counted from the DH approval date)
     'mobile_emp': {
-        'title': 'Permission for Cell Phone – EMP',
-        'short': 'Mobile Permission – EMP',
+        'title': 'Permission for Smart Mobile Phone – EMP',
+        'short': 'Smart Mobile – EMP',
         'doc_no': 'MOBREQ/EMP/2019, R1, Date: 01.04.2026',
         'prefix': 'EMP', 'kind': 'mobile', 'group': 'mobile',
+        'validity_months': 12, 'validity_label': '1 Year',
     },
     'mobile_tpc_nocam': {
-        'title': 'Requisition to Bring Mobile Without Camera',
-        'short': 'Mobile Without Camera – TPC',
+        'title': 'Permission for Non-Smart Mobile Phone (Without Camera)',
+        'short': 'Non-Smart Mobile (Without Camera)',
         'doc_no': 'MOBREQ/TPC/2019, R1, Date: 01.04.2026',
         'prefix': 'TPC', 'kind': 'tpc', 'group': 'mobile',
+        'validity_months': 6, 'validity_label': '6 Months',
     },
     'mobile_tpc01': {
-        'title': 'Permission for Cell Phone – TPC-01',
-        'short': 'Mobile Permission – TPC-01',
+        'title': 'Permission for Smart Mobile Phone – TPC',
+        'short': 'Smart Mobile – TPC',
         'doc_no': 'MOBREQ/TPC/2019, R1, Date: 01.04.2026',
         'prefix': 'TPC01', 'kind': 'mobile', 'group': 'mobile',
+        'validity_months': 3, 'validity_label': '3 Months',
     },
 }
 
@@ -60,7 +65,7 @@ STATUS_LABELS = {
 EDITABLE = ('draft', 'returned')
 EXPIRY_WARN_DAYS = 30
 MOBILE_ROWS = 5
-MOBILE_ROW_FIELDS = ('name', 'ps_no', 'cadre', 'dh', 'landline', 'device', 'make', 'model', 'validity')
+MOBILE_ROW_FIELDS = ('name', 'ps_no', 'cadre', 'dh', 'landline', 'make', 'model', 'validity')  # validity is set by the category
 
 # field -> kind ('text' | 'date' | 'flag'); anything not listed is dropped
 FIELDS = {
@@ -74,7 +79,7 @@ FIELDS = {
         [('row_%d_%s' % (i, f), 'text') for i in range(MOBILE_ROWS) for f in MOBILE_ROW_FIELDS]),
     'tpc': {
         'company_name': 'text', 'representative': 'text', 'vendor_code': 'text', 'mobile_number': 'text',
-        'make_model': 'text', 'certification_agreed': 'flag',
+        'make_model': 'text', 'certification_agreed': 'flag', 'validity': 'text',
     },
 }
 FIELD_LABELS = {
@@ -174,9 +179,8 @@ def _access_row(conn, user_id):
 
 
 def can_approve(conn, user):
-    if not user:
-        return False
-    return _is_admin(user) or user.get('role_name') == 'DEPARTMENT_HEAD' or _access_row(conn, user['id'])[0]
+    """Only a Department Head approves. Administrators and Super Admins do not, and granting access does not change that."""
+    return bool(user) and user.get('role_name') == APPROVER_ROLE
 
 
 def can_security(conn, user):
@@ -198,23 +202,17 @@ def _user_brief(conn, user_id):
 
 
 def approver_candidates(conn, exclude_id=None):
+    """Who can be chosen as the approver: every active Department Head, and nobody else (never the person asking)."""
     rows = conn.execute("""
-        SELECT u.id, u.name, u.employee_id, u.designation, d.department_name, r.name AS role_name,
-               COALESCE(a.is_approver, 0) AS is_approver
+        SELECT u.id, u.name, u.employee_id, u.designation, d.department_name
         FROM users u
         JOIN roles r ON u.role_id = r.id
         LEFT JOIN departments d ON u.department_id = d.id
-        LEFT JOIN device_access a ON a.user_id = u.id
-        WHERE u.is_active = 1
-        ORDER BY u.name COLLATE NOCASE""").fetchall()
-    out = []
-    for r in rows:
-        if r['id'] == exclude_id:
-            continue
-        if r['role_name'] in ADMIN_ROLES or r['role_name'] == 'DEPARTMENT_HEAD' or r['is_approver']:
-            out.append({'id': r['id'], 'name': r['name'], 'employee_id': r['employee_id'],
-                        'department': r['department_name'] or '', 'designation': r['designation'] or ''})
-    return out
+        WHERE u.is_active = 1 AND r.name = ?
+        ORDER BY u.name COLLATE NOCASE""", (APPROVER_ROLE,)).fetchall()
+    return [{'id': r['id'], 'name': r['name'], 'employee_id': r['employee_id'],
+             'department': r['department_name'] or '', 'designation': r['designation'] or '', 'role': 'Department Head'}
+            for r in rows if r['id'] != exclude_id]
 
 
 def clean_text(value, limit=120):
@@ -244,6 +242,14 @@ def clean_data(form_type, raw):
             out[key] = clean_text(value, 80 if key.startswith('row_') else 120)
     if kind == 'tpc' and out.get('mobile_number') and not _PHONE_RE.match(out['mobile_number']):
         raise Problem("Mobile Number must contain 7 to 15 digits.")
+    # the validity is not chosen by the person filling the form: it is fixed by the category
+    label = FORM_TYPES[form_type].get('validity_label')
+    if label and kind == 'tpc':
+        out['validity'] = label
+    elif label and kind == 'mobile':
+        for i in range(MOBILE_ROWS):
+            filled = any(out.get('row_%d_%s' % (i, f)) for f in MOBILE_ROW_FIELDS if f != 'validity')
+            out['row_%d_validity' % i] = label if filled else ''
     return out
 
 
@@ -327,7 +333,11 @@ def validity_info(row, data):
         return None
     end = _as_date(data.get('valid_upto'))
     if not end:
-        dur = _parse_duration(data.get('row_0_validity'))
+        # the validity stored on the form (older forms kept what was typed), else the category's fixed validity
+        dur = _parse_duration(data.get('row_0_validity') or data.get('validity'))
+        months = FORM_TYPES.get(row['form_type'], {}).get('validity_months')
+        if not dur and months:
+            dur = ('months', months)
         if dur:
             end = _add_months(start, dur[1]) if dur[0] == 'months' else start + timedelta(days=dur[1])
     if not end:
@@ -368,6 +378,7 @@ def _form_out(conn, row, detail=False):
         'last_comment': row['last_comment'] or '',
         'device': device_summary(data),
         'validity': validity_info(row, data) if row['status'] == 'approved' else None,
+        'stuck': is_stuck(conn, row),
     }
     if detail:
         out['data'] = data
@@ -383,8 +394,26 @@ def _get_form(conn, form_id):
     return conn.execute("SELECT * FROM device_forms WHERE id = ?", (form_id,)).fetchone()
 
 
+def is_stuck(conn, row):
+    """A submitted form whose chosen approver can no longer decide it (deactivated, or no longer a Department Head)."""
+    if row['status'] != 'pending_authority':
+        return False
+    if not row['approver_id']:
+        return True
+    ok = conn.execute("""SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id
+                         WHERE u.id = ? AND u.is_active = 1 AND r.name = ?""", (row['approver_id'], APPROVER_ROLE)).fetchone()
+    return not ok
+
+
 def _can_view(conn, user, row):
     return (row['user_id'] == user['id'] or row['approver_id'] == user['id'] or can_security(conn, user))
+
+
+def _can_reassign(conn, user, row):
+    """The person who submitted it may change the approver while it waits; an admin only when it is stuck."""
+    if row['status'] != 'pending_authority':
+        return False
+    return row['user_id'] == user['id'] or (_is_admin(user) and is_stuck(conn, row))
 
 
 def _audit(conn, form_id, user_id, action, details=''):
@@ -502,6 +531,8 @@ def _route(method, path, query, body, conn, user):
             return _save(conn, user, int(parts[0]), body)
         if len(parts) == 2 and parts[0].isdigit() and parts[1] == 'action':
             return _action(conn, user, int(parts[0]), body)
+        if len(parts) == 2 and parts[0].isdigit() and parts[1] == 'reassign':
+            return _reassign(conn, user, int(parts[0]), body)
         return None
 
     if method == 'DELETE':
@@ -514,13 +545,15 @@ def _route(method, path, query, body, conn, user):
 def _meta(conn, user):
     return {
         'form_types': [{'key': k, 'title': v['title'], 'short': v['short'], 'prefix': v['prefix'],
-                        'group': v['group'], 'kind': v['kind'], 'doc_no': v['doc_no']}
+                        'group': v['group'], 'kind': v['kind'], 'doc_no': v['doc_no'],
+                        'validity_label': v.get('validity_label', '')}
                        for k, v in FORM_TYPES.items()],
         'status_labels': STATUS_LABELS,
         'can_approve': can_approve(conn, user),
         'can_security': can_security(conn, user),
         'is_admin': _is_admin(user),
         'approvers': approver_candidates(conn, exclude_id=user['id']),
+        'stuck_count': _stuck_count(conn) if _is_admin(user) else 0,
         'pending_count': conn.execute(
             "SELECT COUNT(*) AS n FROM device_forms WHERE approver_id = ? AND status = 'pending_authority'",
             (user['id'],)).fetchone()['n'],
@@ -538,6 +571,12 @@ def _list(conn, user, query):
         sql += " AND approver_id = ? AND status = 'pending_authority'"
         args.append(user['id'])
         order = "submitted_at ASC"
+    elif scope == 'stuck':
+        if not _is_admin(user):
+            raise Problem("Only an administrator can see forms that are waiting on an unavailable approver.", 403)
+        rows = [r for r in conn.execute("SELECT * FROM device_forms WHERE status = 'pending_authority' "
+                                        "ORDER BY submitted_at ASC LIMIT 300").fetchall() if is_stuck(conn, r)]
+        return {'forms': [_form_out(conn, r) for r in rows]}
     elif scope == 'registry':
         if not can_security(conn, user):
             raise Problem("The registry is restricted to the security team.", 403)
@@ -567,8 +606,10 @@ def _detail(conn, user, form_id):
     is_owner = row['user_id'] == user['id']
     out['is_owner'] = is_owner
     out['can_edit'] = is_owner and row['status'] in EDITABLE
-    out['can_act'] = row['status'] == 'pending_authority' and (
-        row['approver_id'] == user['id'] or user.get('role_name') == 'SUPER_ADMIN')
+    out['can_act'] = row['status'] == 'pending_authority' and row['approver_id'] == user['id'] and can_approve(conn, user)
+    out['can_reassign'] = _can_reassign(conn, user, row)
+    out['reassign_options'] = [c for c in approver_candidates(conn, exclude_id=row['user_id'])
+                               if c['id'] != row['approver_id']] if out['can_reassign'] else []
     return {'form': out}
 
 
@@ -621,7 +662,7 @@ def _save(conn, user, form_id, body):
         raise Problem("Please choose your approver (DH) before submitting.")
     cand = approver_candidates(conn, exclude_id=user['id'])
     if approver['id'] not in [c['id'] for c in cand]:
-        raise Problem("That person cannot approve these forms. Choose another approver.")
+        raise Problem("Only a Department Head can approve these forms. Choose a Department Head.")
 
     was_returned = row['status'] == 'returned'
     serial, ref = row['serial_no'], row['reference_no']
@@ -653,8 +694,7 @@ def _action(conn, user, form_id, body):
     row = _get_form(conn, form_id)
     if not row or not _can_view(conn, user, row):
         raise Problem("Form not found.", 404)
-    if row['status'] != 'pending_authority' or not (
-            row['approver_id'] == user['id'] or user.get('role_name') == 'SUPER_ADMIN'):
+    if row['status'] != 'pending_authority' or not (row['approver_id'] == user['id'] and can_approve(conn, user)):
         raise Problem("This form is not awaiting your action.", 409)
     action = str(body.get('action') or '')
     comments = clean_text(body.get('comments'), 500)
@@ -673,6 +713,49 @@ def _action(conn, user, form_id, body):
             mail=_decision_mail(row, json.loads(row['form_data'] or '{}'), row['reference_no'], user, action, comments))
     conn.commit()
     return {'success': True, 'status': status}
+
+
+def _stuck_count(conn):
+    rows = conn.execute("SELECT * FROM device_forms WHERE status = 'pending_authority'").fetchall()
+    return sum(1 for r in rows if is_stuck(conn, r))
+
+
+def _reassign(conn, user, form_id, body):
+    """Hand a waiting form to another Department Head (the owner at any time; an admin when the approver is unavailable)."""
+    row = _get_form(conn, form_id)
+    if not row or not _can_view(conn, user, row):
+        raise Problem("Form not found.", 404)
+    if not _can_reassign(conn, user, row):
+        raise Problem("The approver of this form cannot be changed.", 409)
+    new_id = body.get('approver_id')
+    new_id = int(new_id) if str(new_id or '').isdigit() else None
+    cand = {c['id']: c for c in approver_candidates(conn, exclude_id=row['user_id'])}
+    if not new_id or new_id not in cand:
+        raise Problem("Choose a Department Head to take over this form.")
+    if new_id == row['approver_id']:
+        raise Problem("That Department Head already has this form.")
+    new = cand[new_id]
+    old = _user_brief(conn, row['approver_id'])
+    reason = clean_text(body.get('reason'), 200)
+    conn.execute("UPDATE device_forms SET approver_id = ?, updated_at = ? WHERE id = ?", (new_id, _now(), form_id))
+    detail = '%s to %s%s' % ('from %s' % old['name'] if old else 'set', new['name'], (' (%s)' % reason) if reason else '')
+    _audit(conn, form_id, user['id'], 'approver changed', detail)
+    data = json.loads(row['form_data'] or '{}')
+    ref = row['reference_no']
+    title = FORM_TYPES[row['form_type']]['title']
+    owner = _user_brief(conn, row['user_id']) or {}
+    _notify(conn, new_id, 'Form %s awaiting your approval' % ref,
+            '%s is now waiting for your approval as Department Head: "%s" (%s) from %s.' % (ref, title, ref, owner.get('name', '')),
+            mail={'subject': 'Action Required: Approval of %s %s %s' % (title, mailer.DASH, ref),
+                  'intro': 'A form has been passed to you and is awaiting your approval as Department Head.',
+                  'outro': 'Kindly review the form using the link below.', 'button': 'Review Form',
+                  'rows': _form_rows(row['form_type'], data, ref) + [
+                      ('Requested by', '%s (PS %s)' % (owner.get('name', ''), owner.get('employee_id') or ''))]})
+    if row['user_id'] != user['id']:
+        _notify(conn, row['user_id'], 'Form %s has a new approver' % ref,
+                'Your "%s" (%s) was passed to %s for approval by %s.' % (title, ref, new['name'], user['name']))
+    conn.commit()
+    return {'success': True, 'approver': new['name'], 'message': 'Sent to %s for DH approval.' % new['name']}
 
 
 def _delete(conn, user, form_id):
@@ -785,7 +868,7 @@ def _access_list(conn, user, query):
         sql += " AND (u.name LIKE ? OR u.employee_id LIKE ? OR d.department_name LIKE ?)"
         args += [like, like, like]
     else:
-        sql += " AND (a.is_approver = 1 OR a.is_security = 1)"
+        sql += " AND a.is_security = 1"
     sql += " ORDER BY u.name COLLATE NOCASE LIMIT 60"
     return {'users': [{'id': r['id'], 'name': r['name'], 'employee_id': r['employee_id'],
                        'department': r['department_name'] or '', 'role_name': r['role_name'],
@@ -801,7 +884,7 @@ def _access_set(conn, user, body):
         raise Problem("User not found.", 404)
     uid = int(uid)
     cur_ap, cur_sec = _access_row(conn, uid)
-    is_approver = int(bool(body['is_approver'])) if 'is_approver' in body else int(cur_ap)
+    is_approver = int(cur_ap)             # approving is for Department Heads only, by role: it cannot be granted here
     is_security = int(bool(body['is_security'])) if 'is_security' in body else int(cur_sec)
     conn.execute("""INSERT INTO device_access (user_id, is_approver, is_security, granted_by, updated_at)
                     VALUES (?, ?, ?, ?, ?)

@@ -1,0 +1,430 @@
+/* =========================================================================
+ * Dark theme corrections. Loaded last; every rule is scoped to [data-theme="dark"], so light mode
+ * is untouched. Found with tests/dark_audit.js (it measures real text contrast on every screen).
+ *
+ *   0. Colour variables that a later light-mode :root block was silently overwriting
+ *   1. Light boxes and dark-on-light text colours that templates write inline
+ *   2. Buttons, tabs and labels whose text was too dim on a dark surface
+ *   3. Component details (calendar, rooms, billing table, charts)
+ * ========================================================================= */
+
+/* ---------- 0. variables theme-lt.css overwrote ----------
+ * styles.css defines these for dark, but theme-lt.css re-declares them in :root later in the cascade,
+ * and :root and [data-theme] have the same specificity, so the light values won. */
+[data-theme="dark"] {
+  --status-draft-bg: rgba(100, 116, 139, 0.18);
+  --status-draft-border: rgba(100, 116, 139, 0.35);
+  --status-draft-text: #94A3B8;
+
+  --status-rejected-bg: rgba(239, 68, 68, 0.16);
+  --status-rejected-border: rgba(239, 68, 68, 0.35);
+  --status-rejected-text: #F87171;
+
+  --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 1px 2px -1px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.6), 0 4px 6px -4px rgba(0, 0, 0, 0.45);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.7), 0 8px 10px -6px rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- glass dark theme (black + orange): a few greys sat just under 4.5:1 ---------- */
+:root[data-theme="dark"] { --sb-muted: #9A948A; }                 /* sidebar section titles, user role (was #7C766D); same specificity as glass.css */
+[data-theme="dark"] .btn-danger { background: linear-gradient(180deg, #D43C3C 0%, #B82A2A 100%) !important; color: #FFFFFF !important; }
+
+/* ---------- 1. colours written inline by templates ----------
+ * Templates carry pale boxes (#EFF6FF ...) and the dark text that goes with them. Inline styles beat any
+ * selector, so these use !important. The block below is GENERATED (scripts/gen_dark_inline_colours.py): it
+ * matches every spelling of each colour, because the browser rewrites #EFF6FF as rgb(239, 246, 255) once a
+ * script touches an element's style. Do not edit it by hand. */
+/* BEGIN generated: inline colours (scripts/gen_dark_inline_colours.py) */
+/* pale backgrounds -> translucent tints that sit on a dark surface */
+[data-theme="dark"] [style*="background-color: #EFF6FF" i],
+[data-theme="dark"] [style*="background-color:#EFF6FF" i],
+[data-theme="dark"] [style*="background-color: rgb(239, 246, 255)" i],
+[data-theme="dark"] [style*="background: #EFF6FF" i],
+[data-theme="dark"] [style*="background:#EFF6FF" i],
+[data-theme="dark"] [style*="background: rgb(239, 246, 255)" i],
+[data-theme="dark"] [style*="background-color: #E8EEF6" i],
+[data-theme="dark"] [style*="background-color:#E8EEF6" i],
+[data-theme="dark"] [style*="background-color: rgb(232, 238, 246)" i],
+[data-theme="dark"] [style*="background: #E8EEF6" i],
+[data-theme="dark"] [style*="background:#E8EEF6" i],
+[data-theme="dark"] [style*="background: rgb(232, 238, 246)" i],
+[data-theme="dark"] [style*="background-color: #F0F7FF" i],
+[data-theme="dark"] [style*="background-color:#F0F7FF" i],
+[data-theme="dark"] [style*="background-color: rgb(240, 247, 255)" i],
+[data-theme="dark"] [style*="background: #F0F7FF" i],
+[data-theme="dark"] [style*="background:#F0F7FF" i],
+[data-theme="dark"] [style*="background: rgb(240, 247, 255)" i] {
+  background: rgba(59, 130, 246, 0.14) !important;
+}
+[data-theme="dark"] [style*="background-color: #ECFDF5" i],
+[data-theme="dark"] [style*="background-color:#ECFDF5" i],
+[data-theme="dark"] [style*="background-color: rgb(236, 253, 245)" i],
+[data-theme="dark"] [style*="background: #ECFDF5" i],
+[data-theme="dark"] [style*="background:#ECFDF5" i],
+[data-theme="dark"] [style*="background: rgb(236, 253, 245)" i],
+[data-theme="dark"] [style*="background-color: #F0FDF4" i],
+[data-theme="dark"] [style*="background-color:#F0FDF4" i],
+[data-theme="dark"] [style*="background-color: rgb(240, 253, 244)" i],
+[data-theme="dark"] [style*="background: #F0FDF4" i],
+[data-theme="dark"] [style*="background:#F0FDF4" i],
+[data-theme="dark"] [style*="background: rgb(240, 253, 244)" i],
+[data-theme="dark"] [style*="background-color: #DCFCE7" i],
+[data-theme="dark"] [style*="background-color:#DCFCE7" i],
+[data-theme="dark"] [style*="background-color: rgb(220, 252, 231)" i],
+[data-theme="dark"] [style*="background: #DCFCE7" i],
+[data-theme="dark"] [style*="background:#DCFCE7" i],
+[data-theme="dark"] [style*="background: rgb(220, 252, 231)" i] {
+  background: rgba(16, 185, 129, 0.14) !important;
+}
+[data-theme="dark"] [style*="background-color: #FEF2F2" i],
+[data-theme="dark"] [style*="background-color:#FEF2F2" i],
+[data-theme="dark"] [style*="background-color: rgb(254, 242, 242)" i],
+[data-theme="dark"] [style*="background: #FEF2F2" i],
+[data-theme="dark"] [style*="background:#FEF2F2" i],
+[data-theme="dark"] [style*="background: rgb(254, 242, 242)" i],
+[data-theme="dark"] [style*="background-color: #FEE2E2" i],
+[data-theme="dark"] [style*="background-color:#FEE2E2" i],
+[data-theme="dark"] [style*="background-color: rgb(254, 226, 226)" i],
+[data-theme="dark"] [style*="background: #FEE2E2" i],
+[data-theme="dark"] [style*="background:#FEE2E2" i],
+[data-theme="dark"] [style*="background: rgb(254, 226, 226)" i] {
+  background: rgba(239, 68, 68, 0.14) !important;
+}
+[data-theme="dark"] [style*="background-color: #FEF3C7" i],
+[data-theme="dark"] [style*="background-color:#FEF3C7" i],
+[data-theme="dark"] [style*="background-color: rgb(254, 243, 199)" i],
+[data-theme="dark"] [style*="background: #FEF3C7" i],
+[data-theme="dark"] [style*="background:#FEF3C7" i],
+[data-theme="dark"] [style*="background: rgb(254, 243, 199)" i],
+[data-theme="dark"] [style*="background-color: #FFFBEB" i],
+[data-theme="dark"] [style*="background-color:#FFFBEB" i],
+[data-theme="dark"] [style*="background-color: rgb(255, 251, 235)" i],
+[data-theme="dark"] [style*="background: #FFFBEB" i],
+[data-theme="dark"] [style*="background:#FFFBEB" i],
+[data-theme="dark"] [style*="background: rgb(255, 251, 235)" i] {
+  background: rgba(245, 158, 11, 0.14) !important;
+}
+[data-theme="dark"] [style*="background-color: #F5F3FF" i],
+[data-theme="dark"] [style*="background-color:#F5F3FF" i],
+[data-theme="dark"] [style*="background-color: rgb(245, 243, 255)" i],
+[data-theme="dark"] [style*="background: #F5F3FF" i],
+[data-theme="dark"] [style*="background:#F5F3FF" i],
+[data-theme="dark"] [style*="background: rgb(245, 243, 255)" i],
+[data-theme="dark"] [style*="background-color: #EDE9FE" i],
+[data-theme="dark"] [style*="background-color:#EDE9FE" i],
+[data-theme="dark"] [style*="background-color: rgb(237, 233, 254)" i],
+[data-theme="dark"] [style*="background: #EDE9FE" i],
+[data-theme="dark"] [style*="background:#EDE9FE" i],
+[data-theme="dark"] [style*="background: rgb(237, 233, 254)" i] {
+  background: rgba(139, 92, 246, 0.16) !important;
+}
+[data-theme="dark"] [style*="background-color: #F8FAFC" i],
+[data-theme="dark"] [style*="background-color:#F8FAFC" i],
+[data-theme="dark"] [style*="background-color: rgb(248, 250, 252)" i],
+[data-theme="dark"] [style*="background: #F8FAFC" i],
+[data-theme="dark"] [style*="background:#F8FAFC" i],
+[data-theme="dark"] [style*="background: rgb(248, 250, 252)" i] {
+  background: var(--bg-subtle) !important;
+}
+[data-theme="dark"] [style*="background-color: #FFFFFF" i],
+[data-theme="dark"] [style*="background-color:#FFFFFF" i],
+[data-theme="dark"] [style*="background-color: rgb(255, 255, 255)" i],
+[data-theme="dark"] [style*="background: #FFFFFF" i],
+[data-theme="dark"] [style*="background:#FFFFFF" i],
+[data-theme="dark"] [style*="background: rgb(255, 255, 255)" i] {
+  background: var(--bg-surface) !important;
+}
+[data-theme="dark"] [style*="background-color: #E2E8F0" i],
+[data-theme="dark"] [style*="background-color:#E2E8F0" i],
+[data-theme="dark"] [style*="background-color: rgb(226, 232, 240)" i],
+[data-theme="dark"] [style*="background: #E2E8F0" i],
+[data-theme="dark"] [style*="background:#E2E8F0" i],
+[data-theme="dark"] [style*="background: rgb(226, 232, 240)" i] {
+  background: var(--border-strong) !important;
+}
+/* pale borders that go with them */
+[data-theme="dark"] [style*="solid #BFDBFE" i],
+[data-theme="dark"] [style*="solid rgb(191, 219, 254)" i],
+[data-theme="dark"] [style*="border-color: #BFDBFE" i],
+[data-theme="dark"] [style*="border-color:#BFDBFE" i],
+[data-theme="dark"] [style*="border-color: rgb(191, 219, 254)" i],
+[data-theme="dark"] [style*="solid #93C5FD" i],
+[data-theme="dark"] [style*="solid rgb(147, 197, 253)" i],
+[data-theme="dark"] [style*="border-color: #93C5FD" i],
+[data-theme="dark"] [style*="border-color:#93C5FD" i],
+[data-theme="dark"] [style*="border-color: rgb(147, 197, 253)" i] {
+  border-color: rgba(96, 165, 250, 0.4) !important;
+}
+[data-theme="dark"] [style*="solid #BBF7D0" i],
+[data-theme="dark"] [style*="solid rgb(187, 247, 208)" i],
+[data-theme="dark"] [style*="border-color: #BBF7D0" i],
+[data-theme="dark"] [style*="border-color:#BBF7D0" i],
+[data-theme="dark"] [style*="border-color: rgb(187, 247, 208)" i],
+[data-theme="dark"] [style*="solid #A7F3D0" i],
+[data-theme="dark"] [style*="solid rgb(167, 243, 208)" i],
+[data-theme="dark"] [style*="border-color: #A7F3D0" i],
+[data-theme="dark"] [style*="border-color:#A7F3D0" i],
+[data-theme="dark"] [style*="border-color: rgb(167, 243, 208)" i] {
+  border-color: rgba(52, 211, 153, 0.35) !important;
+}
+[data-theme="dark"] [style*="solid #FECACA" i],
+[data-theme="dark"] [style*="solid rgb(254, 202, 202)" i],
+[data-theme="dark"] [style*="border-color: #FECACA" i],
+[data-theme="dark"] [style*="border-color:#FECACA" i],
+[data-theme="dark"] [style*="border-color: rgb(254, 202, 202)" i] {
+  border-color: rgba(248, 113, 113, 0.35) !important;
+}
+[data-theme="dark"] [style*="solid #FDE68A" i],
+[data-theme="dark"] [style*="solid rgb(253, 230, 138)" i],
+[data-theme="dark"] [style*="border-color: #FDE68A" i],
+[data-theme="dark"] [style*="border-color:#FDE68A" i],
+[data-theme="dark"] [style*="border-color: rgb(253, 230, 138)" i] {
+  border-color: rgba(251, 191, 36, 0.35) !important;
+}
+[data-theme="dark"] [style*="solid #E2E8F0" i],
+[data-theme="dark"] [style*="solid rgb(226, 232, 240)" i],
+[data-theme="dark"] [style*="border-color: #E2E8F0" i],
+[data-theme="dark"] [style*="border-color:#E2E8F0" i],
+[data-theme="dark"] [style*="border-color: rgb(226, 232, 240)" i] {
+  border-color: var(--border-strong) !important;
+}
+/* dark text meant for a pale box -> light text for a dark one */
+[data-theme="dark"] [style*="color: #1E40AF" i],
+[data-theme="dark"] [style*="color:#1E40AF" i],
+[data-theme="dark"] [style*="color: rgb(30, 64, 175)" i],
+[data-theme="dark"] [style*="color: #1D4ED8" i],
+[data-theme="dark"] [style*="color:#1D4ED8" i],
+[data-theme="dark"] [style*="color: rgb(29, 78, 216)" i],
+[data-theme="dark"] [style*="color: #174C86" i],
+[data-theme="dark"] [style*="color:#174C86" i],
+[data-theme="dark"] [style*="color: rgb(23, 76, 134)" i] {
+  color: #93C5FD !important;
+}
+[data-theme="dark"] [style*="color: #991B1B" i],
+[data-theme="dark"] [style*="color:#991B1B" i],
+[data-theme="dark"] [style*="color: rgb(153, 27, 27)" i],
+[data-theme="dark"] [style*="color: #B91C1C" i],
+[data-theme="dark"] [style*="color:#B91C1C" i],
+[data-theme="dark"] [style*="color: rgb(185, 28, 28)" i],
+[data-theme="dark"] [style*="color: #C73E3E" i],
+[data-theme="dark"] [style*="color:#C73E3E" i],
+[data-theme="dark"] [style*="color: rgb(199, 62, 62)" i] {
+  color: #FCA5A5 !important;
+}
+[data-theme="dark"] [style*="color: #065F46" i],
+[data-theme="dark"] [style*="color:#065F46" i],
+[data-theme="dark"] [style*="color: rgb(6, 95, 70)" i],
+[data-theme="dark"] [style*="color: #047857" i],
+[data-theme="dark"] [style*="color:#047857" i],
+[data-theme="dark"] [style*="color: rgb(4, 120, 87)" i] {
+  color: #6EE7B7 !important;
+}
+[data-theme="dark"] [style*="color: #15803D" i],
+[data-theme="dark"] [style*="color:#15803D" i],
+[data-theme="dark"] [style*="color: rgb(21, 128, 61)" i] {
+  color: #86EFAC !important;
+}
+[data-theme="dark"] [style*="color: #92400E" i],
+[data-theme="dark"] [style*="color:#92400E" i],
+[data-theme="dark"] [style*="color: rgb(146, 64, 14)" i],
+[data-theme="dark"] [style*="color: #B45309" i],
+[data-theme="dark"] [style*="color:#B45309" i],
+[data-theme="dark"] [style*="color: rgb(180, 83, 9)" i] {
+  color: #FCD34D !important;
+}
+[data-theme="dark"] [style*="color: #5B21B6" i],
+[data-theme="dark"] [style*="color:#5B21B6" i],
+[data-theme="dark"] [style*="color: rgb(91, 33, 182)" i],
+[data-theme="dark"] [style*="color: #6D28D9" i],
+[data-theme="dark"] [style*="color:#6D28D9" i],
+[data-theme="dark"] [style*="color: rgb(109, 40, 217)" i] {
+  color: #C4B5FD !important;
+}
+[data-theme="dark"] [style*="color: #059669" i]:not(.kpi-value),
+[data-theme="dark"] [style*="color:#059669" i]:not(.kpi-value),
+[data-theme="dark"] [style*="color: rgb(5, 150, 105)" i]:not(.kpi-value) {
+  color: #34D399 !important;
+}
+[data-theme="dark"] [style*="color: #DC2626" i]:not(.kpi-value),
+[data-theme="dark"] [style*="color:#DC2626" i]:not(.kpi-value),
+[data-theme="dark"] [style*="color: rgb(220, 38, 38)" i]:not(.kpi-value) {
+  color: #F87171 !important;
+}
+[data-theme="dark"] [style*="color: #0066CC" i],
+[data-theme="dark"] [style*="color:#0066CC" i],
+[data-theme="dark"] [style*="color: rgb(0, 102, 204)" i] {
+  color: #60A5FA !important;
+}
+/* group colours inside the billing matrix */
+[data-theme="dark"] .billing-matrix-table [style*="color: #D97706" i],
+[data-theme="dark"] .billing-matrix-table [style*="color:#D97706" i],
+[data-theme="dark"] .billing-matrix-table [style*="color: rgb(217, 119, 6)" i] {
+  color: #FBBF24 !important;
+}
+[data-theme="dark"] .billing-matrix-table [style*="color: #7C3AED" i],
+[data-theme="dark"] .billing-matrix-table [style*="color:#7C3AED" i],
+[data-theme="dark"] .billing-matrix-table [style*="color: rgb(124, 58, 237)" i] {
+  color: #C4B5FD !important;
+}
+[data-theme="dark"] .billing-matrix-table [style*="color: #0F766E" i],
+[data-theme="dark"] .billing-matrix-table [style*="color:#0F766E" i],
+[data-theme="dark"] .billing-matrix-table [style*="color: rgb(15, 118, 110)" i] {
+  color: #5EEAD4 !important;
+}
+[data-theme="dark"] .billing-matrix-table [style*="color: #4D7C0F" i],
+[data-theme="dark"] .billing-matrix-table [style*="color:#4D7C0F" i],
+[data-theme="dark"] .billing-matrix-table [style*="color: rgb(77, 124, 15)" i] {
+  color: #BEF264 !important;
+}
+/* END generated: inline colours */
+
+/* ---------- 2. buttons, tabs, labels ---------- */
+/* white text needs at least 4.5:1: use deeper fills in dark */
+[data-theme="dark"] .btn-success { background-color: #047857; color: #FFFFFF; }
+[data-theme="dark"] .btn-success:hover:not(:disabled) { background-color: #065F46; }
+[data-theme="dark"] .btn-warning { background-color: #B45309; color: #FFFFFF; }
+[data-theme="dark"] .btn-warning:hover:not(:disabled) { background-color: #92400E; }
+[data-theme="dark"] .um-btn-success { background-color: #15803D; color: #FFFFFF; }
+[data-theme="dark"] .um-btn-success:hover:not(:disabled) { background-color: #166534; }
+
+/* outlined danger / success actions: light text on the dark surface */
+[data-theme="dark"] .um-btn-delete, [data-theme="dark"] .um-btn-deactivate { background-color: transparent; border-color: rgba(248, 113, 113, 0.5); color: #FCA5A5; }
+[data-theme="dark"] .um-btn-delete:hover:not(:disabled), [data-theme="dark"] .um-btn-deactivate:hover:not(:disabled) { background-color: rgba(239, 68, 68, 0.15); border-color: #F87171; }
+[data-theme="dark"] .um-btn-activate { background-color: transparent; border-color: rgba(134, 239, 172, 0.45); color: #86EFAC; }
+[data-theme="dark"] .um-btn-activate:hover:not(:disabled) { background-color: rgba(16, 185, 129, 0.15); border-color: #86EFAC; }
+[data-theme="dark"] .agenda-cancel { color: #FCA5A5; border-color: rgba(248, 113, 113, 0.5); }
+
+/* the primary colour is light in dark mode, so text on it must be dark (like .btn-primary already does) */
+[data-theme="dark"] .um-tab.active,
+[data-theme="dark"] .step-item.active .step-number { color: #08131F; }
+[data-theme="dark"] .um-tab.active .um-tab-count { background-color: rgba(8, 19, 31, 0.18); color: #08131F; }
+
+[data-theme="dark"] .required, [data-theme="dark"] .form-label .required,
+[data-theme="dark"] .fb-label .required, [data-theme="dark"] .fb-field .required { color: #F87171; }
+
+/* ---------- 3. component details ---------- */
+[data-theme="dark"] .month-day-cell.other-month .month-day-number { color: #8B9BB4; }
+[data-theme="dark"] .room-cell-status.is-free { color: #4ADE80; }
+[data-theme="dark"] .pantry-tag.is-free { color: #86EFAC; }
+[data-theme="dark"] .matrix-slot-pill.booked .slot-booked-time { color: #FFFFFF; }
+
+/* calendar event pills (one pastel class per room / type) */
+[data-theme="dark"] .event-conf-ganga { background-color: rgba(59, 130, 246, 0.16); border-color: #60A5FA; color: #93C5FD; }
+[data-theme="dark"] .event-conf-godavari { background-color: rgba(16, 185, 129, 0.16); border-color: #34D399; color: #6EE7B7; }
+[data-theme="dark"] .event-conf-yamuna { background-color: rgba(139, 92, 246, 0.18); border-color: #A78BFA; color: #C4B5FD; }
+[data-theme="dark"] .event-pantry { background-color: rgba(245, 158, 11, 0.16); border-color: #FBBF24; color: #FCD34D; }
+[data-theme="dark"] .event-flagoff { background-color: rgba(236, 72, 153, 0.16); border-color: #F472B6; color: #F9A8D4; }
+
+
+
+/* =========================================================================
+ * Modules and details that had no dark styling at all (found by tests/css_scan and the audit)
+ * ========================================================================= */
+
+/* ---------- Laptop & Mobile Forms ----------
+ * deviceForms.css has no dark rules. Its screens get a PALE tint from the template (inline --df-t) and mix it
+ * into the hero card, person cards, tips and avatars, so in dark mode those turned pale under light text.
+ * !important is needed to beat the inline variable; the tint is rebuilt from the form's own colour. */
+[data-theme="dark"] .dfe { --df-t: color-mix(in srgb, var(--df-c) 22%, var(--bg-surface)) !important; }
+[data-theme="dark"] .dfe-hero {
+  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--df-c) 20%, transparent), transparent 60%),
+              linear-gradient(160deg, var(--df-t), var(--bg-surface) 75%);
+}
+[data-theme="dark"] .dfe-hero .df-type-ico,
+[data-theme="dark"] .dfe-ref,
+[data-theme="dark"] .dfe-dot { background: var(--bg-surface-raised, var(--bg-surface)); }
+[data-theme="dark"] .df-note { background: rgba(59, 130, 246, 0.14); border-color: rgba(96, 165, 250, 0.35); color: #BFDBFE; }
+[data-theme="dark"] .df-returned { background: rgba(245, 158, 11, 0.14); border-color: rgba(251, 191, 36, 0.4); color: #FDE68A; }
+[data-theme="dark"] .df-v-valid, [data-theme="dark"] .df-chip.is-valid { background: rgba(34, 197, 94, 0.16); border-color: rgba(74, 222, 128, 0.4); color: #86EFAC; }
+[data-theme="dark"] .df-v-expiring, [data-theme="dark"] .df-chip.is-expiring { background: rgba(245, 158, 11, 0.16); border-color: rgba(251, 191, 36, 0.4); color: #FCD34D; }
+[data-theme="dark"] .df-v-expired, [data-theme="dark"] .df-chip.is-expired { background: rgba(239, 68, 68, 0.16); border-color: rgba(248, 113, 113, 0.4); color: #FCA5A5; }
+/* every form type has a brand colour (--df-c) meant for a white page: dim as text, dark as a badge fill */
+[data-theme="dark"] .df-type-ico { background: color-mix(in srgb, var(--df-c) 24%, var(--bg-surface)) !important; color: color-mix(in srgb, var(--df-c) 40%, #FFFFFF); }
+[data-theme="dark"] .df-type-go, [data-theme="dark"] .dfe-avatar, [data-theme="dark"] .dfe-role { color: color-mix(in srgb, var(--df-c) 40%, #FFFFFF) !important; }
+[data-theme="dark"] .df-step.is-on { color: #1A0B00; }
+[data-theme="dark"] .dfe-num { background: color-mix(in srgb, var(--df-c, var(--primary)) 55%, #FFFFFF); color: #111111; }
+[data-theme="dark"] .df-req, [data-theme="dark"] .dfe-req { color: #F87171; }
+[data-theme="dark"] .dfe-link-btn, [data-theme="dark"] .dfe-error, [data-theme="dark"] .dfe-stepper .is-rejected { color: #FCA5A5; }
+[data-theme="dark"] .df-switch span { background: var(--border-strong); }
+[data-theme="dark"] .df-seal-mark { background: var(--bg-surface); }
+[data-theme="dark"] .df-seal.is-return { color: #FCD34D; }
+[data-theme="dark"] .df-seal.is-reject { color: #FCA5A5; }
+@media screen { [data-theme="dark"] .df-doc-overlay { background: var(--bg-subtle); } }   /* print keeps its white */
+/* the printable official form is paper: it stays white with dark ink, so give it its own light variables
+   (anything inside that reads var(--text-main) would otherwise turn light-on-white) */
+[data-theme="dark"] .dfd-sheet {
+  --text-main: #111111; --text-secondary: #333333; --text-muted: #555555;
+  --border-subtle: #C9CED6; --border-strong: #9AA3AF; --bg-surface: #FFFFFF; --bg-subtle: #F2F4F8;
+  color: #111111;
+}
+
+/* ---------- date picker, modification badges, quantity chips ---------- */
+[data-theme="dark"] .dp-weekdays span:first-child, [data-theme="dark"] .dp-weekdays span:last-child { color: #FCD34D; }
+[data-theme="dark"] .dp-day.dp-weekend:not(:disabled):not(.dp-selected):not(.dp-today) { background-color: rgba(245, 158, 11, 0.08); }
+[data-theme="dark"] .dp-chip { background: var(--bg-subtle); color: #93C5FD; }
+[data-theme="dark"] .dp-chip:hover:not(:disabled) { background-color: rgba(59, 130, 246, 0.18); }
+[data-theme="dark"] .diff-tag { background-color: rgba(139, 92, 246, 0.18); color: #C4B5FD; }
+[data-theme="dark"] .diff-arrow { color: #A78BFA; }
+[data-theme="dark"] .field-modified-badge { background-color: rgba(245, 158, 11, 0.16); color: #FCD34D; }
+[data-theme="dark"] .qty-chip.is-up { background: rgba(34, 197, 94, 0.16); color: #86EFAC; }
+[data-theme="dark"] .qty-chip.is-down { background: rgba(239, 68, 68, 0.16); color: #FCA5A5; }
+[data-theme="dark"] .meal-remove { color: #FCA5A5; }
+[data-theme="dark"] .meal-remove:hover { background: rgba(239, 68, 68, 0.15); }
+[data-theme="dark"] .slot-range-label .slot-range-dur { color: var(--text-secondary); }
+
+/* ---------- module hub: each tile has a brand colour (--tile) chosen for a white page ---------- */
+[data-theme="dark"] .hub-tile-go, [data-theme="dark"] .hub-tile-icon { color: color-mix(in srgb, var(--tile) 40%, #FFFFFF); }
+
+/* ---------- date picker ---------- */
+[data-theme="dark"] .dp-day.dp-selected, [data-theme="dark"] .dp-day.dp-today.dp-selected { color: #1A0B00 !important; font-weight: 700; }   /* was light-orange on orange */
+[data-theme="dark"] .dp-day.other { color: #8A94A6; }          /* days of the neighbouring months */
+[data-theme="dark"] .dp-day:disabled { color: #5E6878; }       /* past / unavailable days: dim, but still readable */
+
+/* ---------- badges with white text: deeper fills so the small bold text reaches 4.5:1 ---------- */
+[data-theme="dark"] .nav-badge.badge-success { background-color: #047857; }
+[data-theme="dark"] .nav-badge.badge-warning { background-color: #B45309; }
+
+/* ---------- sign-in links ---------- */
+[data-theme="dark"] .auth-help-link, [data-theme="dark"] .auth-input-box:focus-within .auth-field-icon { color: #60A5FA; }
+[data-theme="dark"] .auth-help-link:hover { color: #93C5FD; }
+
+/* ---------- service ratings ---------- */
+[data-theme="dark"] .rate-card, [data-theme="dark"] .sat-panel { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.09); }
+[data-theme="dark"] .rate-card { background: linear-gradient(180deg, rgba(245, 158, 11, 0.1) 0%, rgba(255, 255, 255, 0.04) 70%); border-color: rgba(245, 158, 11, 0.3); }
+[data-theme="dark"] .rate-card-icon { background: rgba(245, 158, 11, 0.18); }
+[data-theme="dark"] .rate-card-icon svg { fill: #FBBF24; }
+[data-theme="dark"] .rate-item { background: rgba(255, 255, 255, 0.05); }
+[data-theme="dark"] .rate-item.is-rated { background: rgba(16, 185, 129, 0.14); }
+[data-theme="dark"] .rate-star { color: #5E6878; }
+[data-theme="dark"] .rate-thanks-note { color: #6EE7B7; }
+[data-theme="dark"] .sat-trend.is-up { background: rgba(34, 197, 94, 0.18); color: #86EFAC; }
+[data-theme="dark"] .sat-trend.is-down { background: rgba(239, 68, 68, 0.2); color: #FCA5A5; }
+[data-theme="dark"] .sat-att-item { background: rgba(239, 68, 68, 0.12); }
+[data-theme="dark"] .sat-att-item:hover { background: rgba(239, 68, 68, 0.2); }
+
+/* smart room finder */
+[data-theme="dark"] .finder-card { background: linear-gradient(180deg, rgba(45, 212, 191, 0.08) 0%, rgba(255, 255, 255, 0.03) 78%); border-color: rgba(255, 255, 255, 0.1); }
+[data-theme="dark"] .finder-icon { background: rgba(45, 212, 191, 0.16); color: #5EEAD4; }
+[data-theme="dark"] .finder-example { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.18); }
+[data-theme="dark"] .finder-example:hover { background: rgba(45, 212, 191, 0.14); border-color: #2DD4BF; color: #99F6E4; }
+[data-theme="dark"] .finder-chip { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.12); }
+[data-theme="dark"] .finder-warn { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.4); color: #FDE68A; }
+[data-theme="dark"] .finder-empty { background: rgba(255, 255, 255, 0.05); }
+[data-theme="dark"] .finder-row { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.1); }
+[data-theme="dark"] .finder-row:hover { border-color: #2DD4BF; box-shadow: none; }
+[data-theme="dark"] .finder-fit-snug { color: #6EE7B7; background: rgba(16, 185, 129, 0.18); }
+[data-theme="dark"] .finder-fit-good { color: #93C5FD; background: rgba(59, 130, 246, 0.2); }
+[data-theme="dark"] .finder-fit-roomy { color: #CBD5E1; background: rgba(255, 255, 255, 0.1); }
+[data-theme="dark"] .finder-missing { color: #FCD34D; background: rgba(245, 158, 11, 0.18); }
+[data-theme="dark"] .finder-shift { color: #FBBF24; }
+
+[data-theme="dark"] .df-stuck-tag { background: rgba(245, 158, 11, 0.16); color: #FDE68A; border-color: rgba(251, 191, 36, 0.4); }
+[data-theme="dark"] .attach-remove { color: #FCA5A5; }
+[data-theme="dark"] .attach-remove:hover { background: rgba(248, 113, 113, 0.16); }
+
+/* the light theme's deeper greys and greens (contrast on pale surfaces) must not carry into dark mode */
+[data-theme="dark"] .auth-field-icon { color: #94A3B8; }
+[data-theme="dark"] .month-weekday-header { color: #94A3B8; }
+[data-theme="dark"] .dfe-sec.is-done .dfe-num { background: #1F9D63; }

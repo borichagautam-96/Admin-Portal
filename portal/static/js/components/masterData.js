@@ -133,6 +133,7 @@ const MasterDataComponent = {
                 <th>Room Code</th>
                 <th>Location</th>
                 <th>Capacity</th>
+                <th>Almond &amp; Cashew</th>
                 <th>Features & Facilities</th>
                 <th>Status</th>
                 <th style="text-align: right;">Actions</th>
@@ -152,6 +153,7 @@ const MasterDataComponent = {
                     <td><span style="font-family: 'IBM Plex Mono', monospace; font-size: 0.82rem;">${esc(r.room_code)}</span></td>
                     <td>${esc(r.location)}</td>
                     <td><strong style="font-size: 0.95rem; color: var(--primary);">${esc(r.capacity)}</strong> Seats</td>
+                    <td>${r.cashew_bowls ? `<strong>${esc(r.cashew_bowls)}</strong> bowls` : '<span style="color: var(--text-muted);">Chosen at booking</span>'}</td>
                     <td style="max-width: 320px;">
                       <div style="display: flex; flex-wrap: wrap; gap: 4px;">
                         ${facs.map(f => `<span class="nav-badge" style="background-color: var(--primary-subtle); color: var(--primary); border: 1px solid var(--border-subtle); font-size: 0.74rem; font-weight: 600; padding: 3px 8px;">${esc(f)}</span>`).join('')}
@@ -562,7 +564,7 @@ const MasterDataComponent = {
               IT Sound System & AV Email Notification Mailer Settings
             </h3>
             <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0;">
-              Automatically send rich email notifications to one or multiple IT Audio/Sound team members whenever a Conference Room booking with Sound System is submitted.
+              The IT team is emailed whenever a request needs IT support: a Conference Room booking with IT Sound System &amp; PA Audio, or a Flag Off with PA System. They are told when it is submitted, when its date, time or place changes, and when it is cancelled or rejected. No other email goes to these addresses.
             </p>
           </div>
 
@@ -570,13 +572,53 @@ const MasterDataComponent = {
             <div class="form-grid">
               <div class="form-group full-width">
                 <label class="form-label">IT Audio / Sound Team Recipient Email IDs (Comma Separated) <span class="required">*</span></label>
-                <input type="text" class="form-input" id="it_email_recipients" value="${esc(recipients.join(', '))}" placeholder="e.g. it-admin@lntpes.com, av-support@lntpes.com, sound-lead@lntpes.com" required>
-                <span class="form-help">Enter one or multiple email addresses separated by commas.</span>
+                <input type="text" class="form-input" id="it_email_recipients" value="${esc(recipients.join(', '))}" placeholder="e.g. G.udaykiran@larsentoubro.com, Talegaon.helpdesk@larsentoubro.com" required>
+                <span class="form-help">Enter one or multiple email addresses separated by commas. All of them are in To.</span>
+              </div>
+
+              <div class="form-group full-width" style="border-top: 1px dashed var(--border-subtle); padding-top: 14px; margin-top: 4px;">
+                <label class="form-label" style="font-size: 0.95rem;">Shop Round email</label>
+                <span class="form-help">Sent automatically when a conference booking asks for a Shop Round. Nothing is sent until at least one To address is entered.</span>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Shop Round: To (comma separated)</label>
+                <input type="text" class="form-input" id="shop_round_to" value="${esc((cfg.shop_round_to || []).join(', '))}" placeholder="e.g. shop-head@lntpes.com">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Shop Round: Cc (comma separated)</label>
+                <input type="text" class="form-input" id="shop_round_cc" value="${esc((cfg.shop_round_cc || []).join(', '))}" placeholder="e.g. security@lntpes.com, admin-head@lntpes.com">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Shop Round email</label>
+                <select class="form-select" id="shop_round_notify">
+                  <option value="1" ${cfg.shop_round_notify !== false ? 'selected' : ''}>On: send when a booking has a Shop Round</option>
+                  <option value="0" ${cfg.shop_round_notify === false ? 'selected' : ''}>Off</option>
+                </select>
+              </div>
+
+              <div class="form-group full-width" style="border-top: 1px dashed var(--border-subtle); padding-top: 14px; margin-top: 4px;">
+                <label class="form-label" style="font-size: 0.95rem;">Admin team email</label>
+                <span class="form-help">New requests, revised bookings and new stationery requirements are one letter: To these people, with the requester in Cc. Later mails to a requester (approved, rejected, assigned, reminder and so on) copy everyone in both lists. If no To address is entered, the Admin Manager is emailed personally instead.</span>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Admin: To (comma separated)</label>
+                <input type="text" class="form-input" id="admin_to" value="${esc((cfg.admin_to || []).join(', '))}" placeholder="e.g. Talegaon.admin@larsentoubro.com">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Admin: Cc (comma separated)</label>
+                <input type="text" class="form-input" id="admin_cc" value="${esc((cfg.admin_cc || []).join(', '))}" placeholder="e.g. name@larsentoubro.com">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Admin team email</label>
+                <select class="form-select" id="admin_notify">
+                  <option value="1" ${cfg.admin_notify !== false ? 'selected' : ''}>On: mail and copy the To / Cc list</option>
+                  <option value="0" ${cfg.admin_notify === false ? 'selected' : ''}>Off: no copies, Admin Manager mailed personally</option>
+                </select>
               </div>
 
               <div class="form-group">
                 <label class="form-label">Sender Email Address (From)</label>
-                <input type="email" class="form-input" id="it_smtp_from" value="${esc(cfg.smtp_from || 'admin-portal@lntpes.com')}">
+                <input type="email" class="form-input" id="it_smtp_from"  value="${esc(cfg.smtp_from || 'admin-portal@lntpes.com')}">
               </div>
 
               <div class="form-group">
@@ -656,7 +698,7 @@ const MasterDataComponent = {
           <div style="font-weight: 700; font-size: 0.88rem; color: var(--text-main);">${esc(item.item_name)}</div>
         </td>
         <td>
-          <span class="nav-badge" style="background: var(--bg-surface); font-size: 0.76rem; border: 1px solid var(--border-subtle);">
+          <span class="nav-badge" style="background: var(--bg-surface); color: var(--text-main); font-size: 0.76rem; border: 1px solid var(--border-subtle);">
             ${esc(item.category || 'General')}
           </span>
         </td>
@@ -1006,8 +1048,15 @@ const MasterDataComponent = {
       return;
     }
 
+    const listOf = (id) => (document.getElementById(id)?.value || '').split(/[,;]/).map(e => e.trim()).filter(Boolean);
     const payload = {
       emails: emails,
+      shop_round_to: listOf('shop_round_to'),
+      shop_round_cc: listOf('shop_round_cc'),
+      shop_round_notify: document.getElementById('shop_round_notify')?.value !== '0',
+      admin_to: listOf('admin_to'),
+      admin_cc: listOf('admin_cc'),
+      admin_notify: document.getElementById('admin_notify')?.value !== '0',
       smtp_from: document.getElementById('it_smtp_from')?.value || 'admin-portal@lntpes.com',
       smtp_host: document.getElementById('it_smtp_host')?.value || 'localhost',
       smtp_port: parseInt(document.getElementById('it_smtp_port')?.value || 587),

@@ -48,17 +48,17 @@ const StationeryComponent = {
           <p class="page-subtitle">Raise, approve, issue and track corporate stationery items from the approved master catalog</p>
         </div>
         <div class="page-actions">
-          <button class="btn ${this.activeTab === 'new' ? 'btn-primary' : 'btn-outline'}" data-onclick="StationeryComponent.setTab('new')">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          <button class="btn st-act-btn st-new-btn ${this.activeTab === 'new' ? 'btn-primary' : 'btn-outline'}" data-onclick="StationeryComponent.setTab('new')">
+            <svg class="st-plus-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             New Requirement
           </button>
-          <button class="btn ${this.activeTab === 'my' ? 'btn-primary' : 'btn-outline'}" data-onclick="StationeryComponent.setTab('my')">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <button class="btn st-act-btn st-my-btn ${this.activeTab === 'my' ? 'btn-primary' : 'btn-outline'}" data-onclick="StationeryComponent.setTab('my')">
+            <svg class="st-doc-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line class="st-doc-line st-doc-line-1" x1="16" y1="13" x2="8" y2="13"/><line class="st-doc-line st-doc-line-2" x1="16" y1="17" x2="8" y2="17"/></svg>
             My Requirements
           </button>
           ${isAdmin ? `
-            <button class="btn ${this.activeTab === 'manage' ? 'btn-primary' : 'btn-outline'}" data-onclick="StationeryComponent.setTab('manage')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <button class="btn st-act-btn st-manage-btn ${this.activeTab === 'manage' ? 'btn-primary' : 'btn-outline'}" data-onclick="StationeryComponent.setTab('manage')">
+              <svg class="st-check-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="st-check-tick" d="M9 11l3 3L22 4"/><path class="st-check-box" d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
               Manage & Issue Requirements
             </button>
           ` : ''}
@@ -153,9 +153,9 @@ const StationeryComponent = {
               </div>
 
               <div class="form-group">
-                <label class="form-label">Required By Date</label>
-                <input type="date" class="form-input" id="stnRequiredByDate" value="">
-                <span class="form-help">Expected date of stationery receipt</span>
+                <label class="form-label">Expected By</label>
+                <div class="form-input" id="stnExpectedBy" style="background-color: var(--bg-subtle); font-weight: 700; color: var(--primary); display: flex; align-items: center;">${esc(this.expectedByText())}</div>
+                <span class="form-help">Stationery is supplied within 10 days of the date the request is raised</span>
               </div>
 
               <div class="form-group full-width">
@@ -233,7 +233,7 @@ const StationeryComponent = {
 
               <!-- Section 4: Action Buttons -->
               <div style="display: flex; gap: 12px; align-items: center;">
-                <button type="button" class="btn btn-outline" style="background: rgba(255,255,255,0.1); color: #FFFFFF; border-color: rgba(255,255,255,0.3);" data-onclick="StationeryComponent.saveRequirement(true)">
+                <button type="button" class="btn btn-outline" style="background: rgba(255,255,255,0.12) !important; color: #FFFFFF !important; border-color: rgba(255,255,255,0.5) !important;" data-onclick="StationeryComponent.saveRequirement(true)">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
                   Save Draft
                 </button>
@@ -307,7 +307,7 @@ const StationeryComponent = {
             <div style="font-size: 0.75rem; color: var(--text-muted); font-family: 'IBM Plex Mono', monospace;">${esc(item.item_code)}</div>
           </td>
           <td>
-            <span class="nav-badge" style="background: var(--bg-surface); font-size: 0.75rem; border: 1px solid var(--border-subtle);">
+            <span class="nav-badge" style="background: var(--bg-surface); color: var(--text-main); font-size: 0.75rem; border: 1px solid var(--border-subtle);">
               ${esc(item.category || 'General')}
             </span>
           </td>
@@ -487,12 +487,20 @@ const StationeryComponent = {
     });
   },
 
+  /* the date stationery is expected: the day the request is raised + 10 days (the server sets the same date on the request) */
+  LEAD_DAYS: 10,
+  expectedByText() {
+    const due = new Date();
+    due.setDate(due.getDate() + this.LEAD_DAYS);
+    const iso = new Date(due.getTime() - due.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    return State.formatDate ? State.formatDate(iso) : iso;
+  },
+
   async saveRequirement(isDraft) {
     if (this.isSubmitting) return;
 
     const projectCode = document.getElementById('stnProjectCode')?.value?.trim();
     const location = document.getElementById('stnLocation')?.value?.trim();
-    const requiredBy = document.getElementById('stnRequiredByDate')?.value;
     const remarks = document.getElementById('stnRemarks')?.value?.trim();
 
     const items = Object.entries(this.selectedItems)
@@ -509,7 +517,6 @@ const StationeryComponent = {
     const payload = {
       project_debit_code: projectCode || 'DRAFT-PRJ',
       delivery_location: location || 'Admin Office',
-      required_by_date: requiredBy,
       remarks: remarks,
       is_draft: isDraft,
       items: items
@@ -637,7 +644,7 @@ const StationeryComponent = {
           </td>
           <td style="font-size: 0.85rem;">${esc(r.delivery_location)}</td>
           <td style="text-align: center;">
-            <span class="nav-badge" style="background: var(--bg-surface); font-weight: 700;">${esc(r.item_count || 1)} Item(s) (${esc(r.total_qty || 0)} qty)</span>
+            <span class="nav-badge" style="background: var(--bg-surface); color: var(--text-main); font-weight: 700;">${esc(r.item_count || 1)} Item(s) (${esc(r.total_qty || 0)} qty)</span>
           </td>
           <td style="text-align: right; font-weight: 800; font-family: 'IBM Plex Mono', monospace; font-size: 0.9rem;">
             ₹${esc((r.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }))}
@@ -706,6 +713,11 @@ const StationeryComponent = {
               </select>
 
               <button class="btn btn-secondary btn-sm" data-onclick="StationeryComponent.renderManageRequirementsView()">Refresh Queue</button>
+
+              <button class="btn btn-secondary btn-sm req-export-btn" id="stnExportBtn" data-onclick="StationeryComponent.downloadRequirements()" title="Download the stationery requirements with their items as an Excel file (uses the status and search above)">
+                <svg class="req-export-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="req-export-tray" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><g class="req-export-arrow"><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></g><polyline class="req-export-check" points="7 14 11 18 18 8"/></svg>
+                <span>Download Requirements (.xlsx)</span>
+              </button>
             </div>
           </div>
 
@@ -749,6 +761,8 @@ const StationeryComponent = {
     }
 
     return reqs.map(r => {
+      const can = this.processActions(r.status);
+      const actLabel = can.approve ? 'Review & Approve' : can.issue ? 'Review & Issue' : can.complete ? 'Review & Close' : 'View';
       return `
         <tr>
           <td>
@@ -764,7 +778,7 @@ const StationeryComponent = {
             <div style="font-size: 0.78rem; color: var(--text-muted);">${esc(r.delivery_location)}</div>
           </td>
           <td style="text-align: center;">
-            <span class="nav-badge" style="background: var(--bg-surface); font-weight: 700;">${esc(r.item_count || 1)} Item(s) &bull; ${esc(r.total_qty || 0)} Qty</span>
+            <span class="nav-badge" style="background: var(--bg-surface); color: var(--text-main); font-weight: 700;">${esc(r.item_count || 1)} Item(s) &bull; ${esc(r.total_qty || 0)} Qty</span>
           </td>
           <td style="text-align: right; font-weight: 800; font-family: 'IBM Plex Mono', monospace; font-size: 0.9rem;">
             ₹${esc((r.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }))}
@@ -774,12 +788,35 @@ const StationeryComponent = {
           </td>
           <td style="text-align: right; white-space: nowrap;">
             <button class="btn btn-primary btn-sm" data-onclick="StationeryComponent.openProcessModal(${jsArg(r.id)})">
-              Review & Issue
+              ${esc(actLabel)}
             </button>
           </td>
         </tr>
       `;
     }).join('');
+  },
+
+  /* one row per item: requirement, requester, project, location, item, quantities requested / approved / issued, amounts */
+  downloadRequirements() {
+    const btn = document.getElementById('stnExportBtn');
+    if (btn) {
+      if (btn.classList.contains('is-exporting')) return;
+      btn.classList.add('is-exporting');
+      setTimeout(() => { btn.classList.replace('is-exporting', 'is-exported'); }, 700);
+      setTimeout(() => { btn.classList.remove('is-exported'); }, 2300);
+    }
+    const params = new URLSearchParams();
+    const status = document.getElementById('manageStnStatusFilter')?.value || 'ALL';
+    const search = document.getElementById('manageStnSearch')?.value?.trim() || '';
+    if (status !== 'ALL') params.set('status', status);
+    if (search) params.set('search', search);
+    const link = document.createElement('a');
+    link.href = '/api/stationery/export' + (params.toString() ? '?' + params.toString() : '');
+    link.setAttribute('download', '');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    State.showToast('Downloading stationery requirements (.xlsx)...', 'success');
   },
 
   filterManageRequirements() {
@@ -835,7 +872,7 @@ const StationeryComponent = {
                 <div class="detail-item"><span class="detail-label">Department</span><span class="detail-value">${esc(req.department_name || 'Corporate')}</span></div>
                 <div class="detail-item"><span class="detail-label">Project / Debit Code</span><span class="detail-value"><strong>${esc(req.project_debit_code)}</strong></span></div>
                 <div class="detail-item"><span class="detail-label">Delivery Location</span><span class="detail-value">${esc(req.delivery_location)}</span></div>
-                <div class="detail-item"><span class="detail-label">Required By Date</span><span class="detail-value">${esc(req.required_by_date || 'Standard')}</span></div>
+                <div class="detail-item"><span class="detail-label">Expected By (request date + 10 days)</span><span class="detail-value">${esc(req.required_by_date || 'Standard')}</span></div>
                 <div class="detail-item"><span class="detail-label">Total Value</span><span class="detail-value" style="font-weight: 800; color: #059669; font-family: 'IBM Plex Mono', monospace;">₹${esc((req.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }))}</span></div>
               </div>
               ${req.remarks ? `<div style="margin-top: 10px; font-size: 0.84rem; border-top: 1px dashed var(--border-subtle); padding-top: 8px;"><strong>Remarks:</strong> ${esc(req.remarks)}</div>` : ''}
@@ -903,6 +940,18 @@ const StationeryComponent = {
     }
   },
 
+  // What an administrator can do with a requirement depends on where it is in its life: it is approved once, then issued, then
+  // closed. Offering a step that is already behind it (or not yet reached) is what left "Approve Items" showing under an
+  // approved requirement. The server refuses those steps as well (STATIONERY_ACTION_STAGES in server.py).
+  processActions(status) {
+    return {
+      approve: ['SUBMITTED', 'UNDER_REVIEW'].includes(status),
+      issue: ['APPROVED', 'PARTIALLY_APPROVED', 'PARTIALLY_ISSUED'].includes(status),
+      reject: ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'PARTIALLY_APPROVED'].includes(status),
+      complete: ['ISSUED', 'PARTIALLY_ISSUED'].includes(status)
+    };
+  },
+
   async openProcessModal(reqId) {
     try {
       const res = await API.getStationeryRequirement(reqId);
@@ -910,6 +959,54 @@ const StationeryComponent = {
       if (!req) return;
 
       const items = req.items || [];
+      const can = this.processActions(req.status);
+      const editable = can.approve || can.issue;
+      const idsArgHtml = esc(JSON.stringify(items.map(i => i.id)));
+      const heading = can.approve ? 'Review & Approve Item Quantities' : can.issue ? 'Issue Approved Items' : 'Item Quantities';
+
+      // Approve qty: typed in while approving, plain text afterwards. Issue qty: hidden until there is something to issue.
+      const showIssueCol = !can.approve;
+      const rowsHtml = items.map(it => {
+        const requested = Number(it.requested_qty) || 0;
+        const approved = Number(it.approved_qty) || 0;
+        const issued = Number(it.issued_qty) || 0;
+        const approveCellHtml = can.approve
+          ? `<input type="number" min="0" max="${esc(requested)}" id="proc_appr_${esc(it.id)}" class="form-input" style="width: 75px; text-align: center; font-weight: 700; padding: 4px;" value="${esc(approved > 0 ? approved : requested)}">`
+          : `<strong id="proc_appr_${esc(it.id)}">${esc(approved)}</strong>`;
+        const issueCellHtml = can.issue
+          ? `<input type="number" min="0" max="${esc(approved)}" id="proc_issue_${esc(it.id)}" class="form-input" style="width: 75px; text-align: center; font-weight: 700; padding: 4px;" value="${esc(issued > 0 ? issued : approved)}">`
+          : `<strong>${esc(issued)}</strong>`;
+        const issueTdHtml = showIssueCol ? `<td style="text-align: center;">${issueCellHtml}</td>` : '';
+        return `
+          <tr>
+            <td>
+              <div style="font-weight: 700; font-size: 0.86rem;">${esc(it.item_name_snapshot)}</div>
+              <div style="font-size: 0.72rem; color: var(--text-muted); font-family: 'IBM Plex Mono', monospace;">${esc(it.item_code_snapshot)}</div>
+            </td>
+            <td style="font-size: 0.8rem;">${esc(it.uom_snapshot)}</td>
+            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; font-size: 0.84rem;">₹${esc(Number(it.rate_per_uom_snapshot || 0).toFixed(0))}</td>
+            <td style="text-align: center; font-weight: 800;" id="proc_req_${esc(it.id)}">${esc(requested)}</td>
+            <td style="text-align: center;">${approveCellHtml}</td>
+            ${issueTdHtml}
+          </tr>`;
+      }).join('');
+      const issueHeadHtml = showIssueCol ? `<th style="text-align: center; width: 100px;">${can.issue ? 'Issue Qty' : 'Issued Qty'}</th>` : '';
+
+      const remarksHtml = editable ? `
+            <div class="form-group full-width">
+              <label class="form-label">Admin / Store Processing Remarks</label>
+              <textarea class="form-input" id="procRemarks" rows="2" placeholder="e.g. Approved as per department budget. Items dispatched via internal runner."></textarea>
+            </div>` : (req.admin_remarks ? `
+            <div class="form-group full-width">
+              <label class="form-label">Admin / Store Processing Remarks</label>
+              <div style="font-size: 0.86rem; color: var(--text-secondary);">${esc(req.admin_remarks)}</div>
+            </div>` : '');
+
+      // only the buttons for the step this requirement is at
+      const rejectBtnHtml = can.reject ? `<button class="btn btn-danger btn-sm" data-onclick="StationeryComponent.actionReject(${jsArg(req.id)})">Reject</button>` : '';
+      const approveBtnHtml = can.approve ? `<button class="btn btn-primary btn-sm" data-onclick="StationeryComponent.actionApprove(${jsArg(req.id)}, ${idsArgHtml})">Approve Items</button>` : '';
+      const issueBtnHtml = can.issue ? `<button class="btn btn-success btn-sm" data-onclick="StationeryComponent.actionIssue(${jsArg(req.id)}, ${idsArgHtml})">Issue Items</button>` : '';
+      const completeBtnHtml = can.complete ? `<button class="btn btn-success btn-sm" data-onclick="StationeryComponent.actionComplete(${jsArg(req.id)})">Mark Completed</button>` : '';
 
       ModalsComponent.openGenericModal({
         title: `Process Stationery Requirement: ${req.requirement_no}`,
@@ -927,7 +1024,7 @@ const StationeryComponent = {
               </div>
             </div>
 
-            <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 8px;">Review, Approve & Issue Item Quantities</h4>
+            <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 8px;">${esc(heading)}</h4>
             <div class="data-table-container" style="border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); margin-bottom: 16px;">
               <table class="data-table">
                 <thead>
@@ -937,52 +1034,41 @@ const StationeryComponent = {
                     <th style="text-align: right; width: 80px;">Rate</th>
                     <th style="text-align: center; width: 75px;">Req Qty</th>
                     <th style="text-align: center; width: 100px;">Approve Qty</th>
-                    <th style="text-align: center; width: 100px;">Issue Qty</th>
+                    ${issueHeadHtml}
                   </tr>
                 </thead>
                 <tbody>
-                  ${items.map(it => `
-                    <tr>
-                      <td>
-                        <div style="font-weight: 700; font-size: 0.86rem;">${esc(it.item_name_snapshot)}</div>
-                        <div style="font-size: 0.72rem; color: var(--text-muted); font-family: 'IBM Plex Mono', monospace;">${esc(it.item_code_snapshot)}</div>
-                      </td>
-                      <td style="font-size: 0.8rem;">${esc(it.uom_snapshot)}</td>
-                      <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; font-size: 0.84rem;">₹${esc(it.rate_per_uom_snapshot.toFixed(0))}</td>
-                      <td style="text-align: center; font-weight: 800;" id="proc_req_${esc(it.id)}">${esc(it.requested_qty)}</td>
-                      <td style="text-align: center;">
-                        <input type="number" min="0" max="${esc(it.requested_qty)}" id="proc_appr_${esc(it.id)}" 
-                               class="form-input" style="width: 75px; text-align: center; font-weight: 700; padding: 4px;" 
-                               value="${esc(it.approved_qty || it.requested_qty)}">
-                      </td>
-                      <td style="text-align: center;">
-                        <input type="number" min="0" max="${esc(it.requested_qty)}" id="proc_issue_${esc(it.id)}" 
-                               class="form-input" style="width: 75px; text-align: center; font-weight: 700; padding: 4px;" 
-                               value="${esc(it.issued_qty || it.approved_qty || it.requested_qty)}">
-                      </td>
-                    </tr>
-                  `).join('')}
+                  ${rowsHtml}
                 </tbody>
               </table>
             </div>
 
-            <div class="form-group full-width">
-              <label class="form-label">Admin / Store Processing Remarks</label>
-              <textarea class="form-input" id="procRemarks" rows="2" placeholder="e.g. Approved as per department budget. Items dispatched via internal runner."></textarea>
-            </div>
+            ${remarksHtml}
           </div>
         `,
         customFooter: `
           <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; width: 100%;">
-            <button class="btn btn-danger btn-sm" data-onclick="StationeryComponent.actionReject(${jsArg(req.id)})">Reject</button>
-            <button class="btn btn-primary btn-sm" data-onclick="StationeryComponent.actionApprove(${jsArg(req.id)}, ${esc(JSON.stringify(items.map(i => i.id)))})">Approve Items</button>
-            <button class="btn btn-success btn-sm" data-onclick="StationeryComponent.actionIssue(${jsArg(req.id)}, ${esc(JSON.stringify(items.map(i => i.id)))})">Issue Items</button>
+            ${rejectBtnHtml}
+            ${approveBtnHtml}
+            ${issueBtnHtml}
+            ${completeBtnHtml}
             <button class="btn btn-outline btn-sm" data-onclick="ModalsComponent.closeModal()">Close</button>
           </div>
         `
       });
     } catch (err) {
       State.showToast('Error opening processing modal: ' + err.message, 'error');
+    }
+  },
+
+  async actionComplete(reqId) {
+    try {
+      const res = await API.actionStationeryRequirement(reqId, { action: 'COMPLETE', remarks: 'Closed by administrator' });
+      State.showToast(res.message || 'Requirement completed.', 'success');
+      ModalsComponent.closeModal();
+      this.render();
+    } catch (err) {
+      State.showToast(err.message || 'Failed to complete the requirement.', 'error');
     }
   },
 

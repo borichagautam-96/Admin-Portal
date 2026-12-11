@@ -38,6 +38,10 @@ class DeviceFormTests(unittest.TestCase):
     def setUpClass(cls):
         ad_auth.DEV_MODE = True
         db.init_db()
+        conn = db.get_db()          # EMP103 is the Department Head who approves in these tests
+        conn.execute("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'DEPARTMENT_HEAD') WHERE employee_id = 'EMP103'")
+        conn.commit()
+        conn.close()
         socketserver.ThreadingTCPServer.allow_reuse_address = True
         cls.httpd = socketserver.ThreadingTCPServer(('127.0.0.1', PORT), server.AdminPortalHandler)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -89,19 +93,21 @@ class DeviceFormTests(unittest.TestCase):
 
     # ------------------------------------------------------------------
     def test_full_workflow_and_numbering(self):
-        emp, dh = self.browser('EMP101'), self.browser('MGR301')
+        emp, dh = self.browser('EMP101'), self.browser('EMP103')
         st, meta = emp('GET', '/api/device-forms/meta')
         self.assertEqual(st, 200)
         self.assertEqual(len(meta['form_types']), 4)
         approver_ids = [a['id'] for a in meta['approvers']]
-        self.assertIn(self.user_id('MGR301'), approver_ids)
+        self.assertIn(self.user_id('EMP103'), approver_ids)
         self.assertNotIn(self.user_id('EMP101'), approver_ids)         # never your own approver
+        for ps in ('ADM201', 'ADM202', 'MGR301', 'SADM001'):
+            self.assertNotIn(self.user_id(ps), approver_ids, f'{ps} is an admin, not a Department Head')
 
         fid = self.draft(emp)
         st, d = emp('GET', f'/api/device-forms/{fid}')
         self.assertEqual(d['form']['reference_no'], 'Draft')
 
-        st, d = self.submit(emp, fid, LAPTOP, self.user_id('MGR301'))
+        st, d = self.submit(emp, fid, LAPTOP, self.user_id('EMP103'))
         self.assertEqual(st, 200, d)
         ref = d['reference_no']
         self.assertRegex(ref, r'^LGP-\d{4}$')
@@ -119,7 +125,7 @@ class DeviceFormTests(unittest.TestCase):
         self.assertEqual(st, 200, d)
 
         # the initiator edits and resubmits with the SAME number
-        st, d = self.submit(emp, fid, dict(LAPTOP, asset_no='A-2'), self.user_id('MGR301'))
+        st, d = self.submit(emp, fid, dict(LAPTOP, asset_no='A-2'), self.user_id('EMP103'))
         self.assertEqual(st, 200, d)
         self.assertEqual(d['reference_no'], ref)
         st, d = dh('POST', f'/api/device-forms/{fid}/action', {'action': 'approve', 'comments': 'ok'})
@@ -130,7 +136,7 @@ class DeviceFormTests(unittest.TestCase):
 
         # next form of the same category gets the next number
         fid2 = self.draft(emp)
-        st, d = self.submit(emp, fid2, LAPTOP, self.user_id('MGR301'))
+        st, d = self.submit(emp, fid2, LAPTOP, self.user_id('EMP103'))
         self.assertEqual(int(d['reference_no'][-4:]), int(ref[-4:]) + 1)
 
         # a notification reached the initiator
@@ -141,7 +147,7 @@ class DeviceFormTests(unittest.TestCase):
         self.assertGreaterEqual(n, 2)
 
     def test_authorization(self):
-        emp, other, dh = self.browser('EMP101'), self.browser('EMP102'), self.browser('MGR301')
+        emp, other, dh = self.browser('EMP101'), self.browser('EMP102'), self.browser('EMP103')
         fid = self.draft(emp)
         # another employee can neither read, edit, act on nor delete it
         self.assertEqual(other('GET', f'/api/device-forms/{fid}')[0], 404)
@@ -154,21 +160,26 @@ class DeviceFormTests(unittest.TestCase):
         self.assertEqual(other('GET', '/api/device-forms/security/search?q=a')[0], 403)
         self.assertEqual(other('GET', '/api/device-forms/access')[0], 403)
         self.assertEqual(other('POST', '/api/device-forms/access', {'user_id': 1, 'is_security': True})[0], 403)
-        # an admin who is not the chosen approver can see the form (admins oversee) but cannot decide it
-        self.submit(emp, fid, LAPTOP, self.user_id('ADM201'))
-        self.assertEqual(dh('POST', f'/api/device-forms/{fid}/action', {'action': 'approve'})[0], 409)
-        # the chosen approver is not the initiator's own pick if they are not allowed to approve
-        fid2 = self.draft(emp)
-        st, d = self.submit(emp, fid2, LAPTOP, self.user_id('EMP102'))
-        self.assertEqual(st, 400)
-        st, d = self.submit(emp, fid2, LAPTOP, self.user_id('EMP101'))
-        self.assertEqual(st, 400)
-        # only an approver-flagged employee becomes a valid DH
+        # only a Department Head can be chosen: not an admin, not a Super Admin, not another employee, not yourself
+        for ps in ('ADM201', 'MGR301', 'SADM001', 'EMP102', 'EMP101'):
+            st, d = self.submit(emp, self.draft(emp), LAPTOP, self.user_id(ps))
+            self.assertEqual(st, 400, (ps, d))
+        # a pending form can be decided by its chosen DH only: admins (who can see it) and Super Admins cannot
+        self.assertEqual(self.submit(emp, fid, LAPTOP, self.user_id('EMP103'))[0], 200)
+        for ps in ('MGR301', 'SADM001', 'EMP102'):
+            self.assertEqual(self.browser(ps)('POST', f'/api/device-forms/{fid}/action', {'action': 'approve'})[0], (409 if ps != 'EMP102' else 404), ps)
+        st, d = self.browser('SADM001')('GET', f'/api/device-forms/{fid}')
+        self.assertEqual((st, d['form']['can_act']), (200, False))
+        self.assertEqual(dh('GET', f'/api/device-forms/{fid}')[1]['form']['can_act'], True)
+        self.assertFalse(self.browser('MGR301')('GET', '/api/device-forms/meta')[1]['can_approve'])
+        self.assertFalse(self.browser('SADM001')('GET', '/api/device-forms/meta')[1]['can_approve'])
+        self.assertTrue(dh('GET', '/api/device-forms/meta')[1]['can_approve'])
+        # approving cannot be granted on the access screen: it comes from the Department Head role only
         admin = self.browser('SADM001')
         st, d = admin('POST', '/api/device-forms/access', {'user_id': self.user_id('EMP102'), 'is_approver': True})
         self.assertEqual(st, 200, d)
-        st, d = self.submit(emp, fid2, LAPTOP, self.user_id('EMP102'))
-        self.assertEqual(st, 200, d)
+        self.assertEqual(self.submit(emp, self.draft(emp), LAPTOP, self.user_id('EMP102'))[0], 400)
+        self.assertFalse(other('GET', '/api/device-forms/meta')[1]['can_approve'])
         # granted security access opens the console
         st, d = admin('POST', '/api/device-forms/access', {'user_id': self.user_id('EMP102'), 'is_security': True})
         self.assertEqual(other('GET', '/api/device-forms?scope=registry')[0], 200)
@@ -178,7 +189,7 @@ class DeviceFormTests(unittest.TestCase):
 
     def test_validation(self):
         emp = self.browser('EMP101')
-        approver = self.user_id('MGR301')
+        approver = self.user_id('EMP103')
         fid = self.draft(emp)
         self.assertEqual(self.submit(emp, fid, {}, approver)[0], 400)                         # required fields
         self.assertEqual(self.submit(emp, fid, dict(LAPTOP, valid_upto='2026-10-01'), approver)[0], 400)
@@ -206,9 +217,44 @@ class DeviceFormTests(unittest.TestCase):
         self.assertEqual(st, 200, d)
         self.assertRegex(d['reference_no'], r'^TPC-\d{4}$')
 
+    def test_mobile_categories_have_their_own_title_and_fixed_validity(self):
+        emp, dh = self.browser('EMP101'), self.browser('EMP103')
+        approver = self.user_id('EMP103')
+        types = {t['key']: t for t in emp('GET', '/api/device-forms/meta')[1]['form_types']}
+        self.assertEqual(types['mobile_emp']['title'], 'Permission for Smart Mobile Phone – EMP')
+        self.assertEqual(types['mobile_tpc_nocam']['title'], 'Permission for Non-Smart Mobile Phone (Without Camera)')
+        self.assertEqual(types['mobile_tpc01']['title'], 'Permission for Smart Mobile Phone – TPC')
+        self.assertEqual({k: t['validity_label'] for k, t in types.items()},
+                         {'laptop_gate_pass': '', 'mobile_emp': '1 Year', 'mobile_tpc_nocam': '6 Months', 'mobile_tpc01': '3 Months'})
+
+        from portal.device_forms import _add_months
+        from datetime import date
+        cases = (
+            ('mobile_emp', {'row_0_name': 'A', 'row_0_validity': '3 months', 'row_0_device': 'Phone',
+                            'row_1_name': 'B', 'declarations_agreed': '1'}, 12),
+            ('mobile_tpc01', {'row_0_name': 'A', 'row_0_validity': '1 year', 'declarations_agreed': '1'}, 3),
+            ('mobile_tpc_nocam', {'company_name': 'ACME', 'representative': 'Bob', 'certification_agreed': '1',
+                                  'validity': '2 years'}, 6),
+        )
+        for form_type, data, months in cases:
+            fid = self.draft(emp, form_type)
+            st, d = self.submit(emp, fid, data, approver)
+            self.assertEqual(st, 200, d)
+            saved = emp('GET', f'/api/device-forms/{fid}')[1]['form']['data']
+            self.assertNotIn('row_0_device', saved, 'the Device field is gone')
+            label = {12: '1 Year', 6: '6 Months', 3: '3 Months'}[months]
+            if form_type == 'mobile_tpc_nocam':
+                self.assertEqual(saved['validity'], label, 'what was typed is ignored')
+            else:
+                self.assertEqual((saved['row_0_validity'], saved['row_2_validity']), (label, ''), form_type)
+            self.assertEqual(dh('POST', f'/api/device-forms/{fid}/action', {'action': 'approve', 'comments': 'ok'})[0], 200)
+            v = emp('GET', f'/api/device-forms/{fid}')[1]['form']['validity']
+            start = date.fromisoformat(v['start'])
+            self.assertEqual(v['end'], _add_months(start, months).isoformat(), form_type)
+
     def test_nothing_is_stored_until_saved_or_submitted(self):
         emp = self.browser('EMP101')
-        approver = self.user_id('MGR301')
+        approver = self.user_id('EMP103')
         before = len(emp('GET', '/api/device-forms?scope=mine')[1]['forms'])
         # an out-of-date page that creates on open is refused and stores nothing
         self.assertEqual(emp('POST', '/api/device-forms', {'form_type': 'laptop_gate_pass'})[0], 409)
@@ -230,7 +276,7 @@ class DeviceFormTests(unittest.TestCase):
         self.assertEqual(len(emp('GET', '/api/device-forms?scope=mine')[1]['forms']), before + 2)
 
     def test_department_head_role(self):
-        """A Department Head is not an admin, but is always a valid approver for Laptop & Mobile forms."""
+        """A Department Head is not an admin, but is the one role that can approve Laptop & Mobile forms."""
         admin, emp, other = self.browser('SADM001'), self.browser('EMP101'), self.browser('EMP102')
         conn = db.get_db()
         dh_role = conn.execute("SELECT id FROM roles WHERE name = 'DEPARTMENT_HEAD'").fetchone()['id']
@@ -244,6 +290,12 @@ class DeviceFormTests(unittest.TestCase):
         # offered as an approver to other people, and may approve
         meta = emp('GET', '/api/device-forms/meta')[1]
         self.assertIn(dh_id, [a['id'] for a in meta['approvers']])
+        # every candidate is a Department Head, and says so; admins are not offered
+        labels = {a['id']: a['role'] for a in meta['approvers']}
+        self.assertEqual(labels[dh_id], 'Department Head')
+        self.assertEqual(set(labels.values()), {'Department Head'}, labels)
+        for ps in ('ADM201', 'ADM202', 'MGR301', 'SADM001'):
+            self.assertNotIn(self.user_id(ps), labels, ps)
         fid = self.draft(emp)
         self.assertEqual(self.submit(emp, fid, LAPTOP, dh_id)[0], 200)
         self.assertTrue(other('GET', '/api/device-forms/meta')[1]['can_approve'])
@@ -267,6 +319,73 @@ class DeviceFormTests(unittest.TestCase):
         conn.close()
         self.assertEqual(admin('PUT', f'/api/users/{dh_id}/role', {'role_id': sup_role})[0], 200)   # restore a normal state
         self.assertEqual(admin('PUT', f'/api/users/{dh_id}/role', {'role_id': dh_role})[0], 200)
+
+    def test_reassign_approver(self):
+        """A waiting form can be handed to another Department Head; if its DH can no longer approve, an admin can do it."""
+        admin, emp, dh1, dh2 = self.browser('SADM001'), self.browser('EMP101'), self.browser('EMP103'), self.browser('EMP102')
+        conn = db.get_db()
+        role = {r['name']: r['id'] for r in conn.execute("SELECT id, name FROM roles").fetchall()}
+        conn.close()
+        id1, id2 = self.user_id('EMP103'), self.user_id('EMP102')
+        self.assertEqual(admin('PUT', f'/api/users/{id2}/role', {'role_id': role['DEPARTMENT_HEAD']})[0], 200)
+        try:
+            fid = self.draft(emp)
+            self.assertEqual(self.submit(emp, fid, LAPTOP, id1)[0], 200)
+            url = f'/api/device-forms/{fid}'
+
+            # while the DH is fine: only the owner may change it; an admin and a stranger cannot even see it
+            d = emp('GET', url)[1]['form']
+            self.assertTrue(d['can_reassign'] and not d['stuck'])
+            self.assertEqual([o['id'] for o in d['reassign_options']], [id2])       # not the current DH, not the owner, not admins
+            self.assertFalse(admin('GET', url)[1]['form']['can_reassign'])        # an admin can see it (Security Console) but not move it yet
+            self.assertEqual(admin('POST', url + '/reassign', {'approver_id': id2})[0], 409)
+            self.assertEqual(dh2('POST', url + '/reassign', {'approver_id': id2})[0], 404)
+            self.assertEqual(dh1('POST', url + '/reassign', {'approver_id': id2})[0], 409)         # the DH cannot pass it on
+            self.assertEqual(admin('GET', '/api/device-forms?scope=stuck')[1]['forms'], [])
+            self.assertEqual(emp('GET', '/api/device-forms?scope=stuck')[0], 403)
+
+            # bad targets
+            for bad in (None, 0, 999999, self.user_id('EMP101'), self.user_id('SADM001'), self.user_id('ADM201'), id1):
+                self.assertEqual(emp('POST', url + '/reassign', {'approver_id': bad})[0], 400, bad)
+
+            # the owner hands it over: the new DH can decide it, the old one no longer can
+            st, d = emp('POST', url + '/reassign', {'approver_id': id2, 'reason': 'DH is travelling'})
+            self.assertEqual(st, 200, d)
+            self.assertEqual(dh1('POST', url + '/action', {'action': 'approve'})[0], 404)      # no longer theirs: not even visible
+            self.assertEqual(dh1('GET', url)[0], 404)
+            self.assertTrue(dh2('GET', url)[1]['form']['can_act'])
+            audit = emp('GET', url)[1]['form']['audit']
+            self.assertTrue(any(a['action'] == 'approver changed' and 'DH is travelling' in a['details'] for a in audit), audit)
+            self.assertEqual(emp('POST', url + '/reassign', {'approver_id': id2})[0], 400)     # already with them
+
+            # the DH loses the role: the form is stuck, nobody can decide it, an admin can see and move it
+            self.assertEqual(admin('PUT', f'/api/users/{id2}/role', {'role_id': role['ADMIN_SUPERVISOR']})[0], 200)
+            self.assertEqual(dh2('POST', url + '/action', {'action': 'approve'})[0], 409)
+            self.assertEqual(admin('POST', f'/api/device-forms/{fid}/action', {'action': 'approve'})[0], 409)
+            mine = [f for f in emp('GET', '/api/device-forms?scope=mine')[1]['forms'] if f['id'] == fid][0]
+            self.assertTrue(mine['stuck'])
+            self.assertGreaterEqual(admin('GET', '/api/device-forms/meta')[1]['stuck_count'], 1)
+            self.assertEqual(emp('GET', '/api/device-forms/meta')[1]['stuck_count'], 0)
+            self.assertIn(fid, [f['id'] for f in admin('GET', '/api/device-forms?scope=stuck')[1]['forms']])
+            d = admin('GET', url)[1]['form']
+            self.assertTrue(d['stuck'] and d['can_reassign'])
+            self.assertEqual([o['id'] for o in d['reassign_options']], [id1])
+            self.assertEqual(admin('POST', url + '/reassign', {'approver_id': self.user_id('ADM201')})[0], 400)
+            self.assertEqual(admin('POST', url + '/reassign', {'approver_id': id1})[0], 200)
+            self.assertFalse(emp('GET', url)[1]['form']['stuck'])
+            self.assertFalse(admin('GET', url)[1]['form']['can_reassign'])  # fixed: the admin can no longer move it
+            conn = db.get_db()
+            note = conn.execute("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND title LIKE 'Form % has a new approver'",
+                                (self.user_id('EMP101'),)).fetchone()['n']
+            conn.close()
+            self.assertEqual(note, 1)                                       # the owner is told when an admin moved it
+
+            # decided forms cannot be moved
+            self.assertEqual(dh1('POST', url + '/action', {'action': 'approve'})[0], 200)
+            self.assertFalse(emp('GET', url)[1]['form']['can_reassign'])
+            self.assertEqual(emp('POST', url + '/reassign', {'approver_id': id2})[0], 409)
+        finally:
+            admin('PUT', f'/api/users/{id2}/role', {'role_id': role['DEPARTMENT_HEAD']})
 
     def test_csrf_and_login_required(self):
         anon = urllib.request.Request(f'http://127.0.0.1:{PORT}/api/device-forms/meta')

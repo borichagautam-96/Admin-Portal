@@ -267,6 +267,89 @@ class MailerTests(unittest.TestCase):
         again = [r for r in self.queued() if r['event'] == 'PENDING_ESCALATION']
         self.assertEqual(len(again), len(first))
 
+    # ------------------------------------------------------------------ the Admin team letter (To / Cc)
+    ADMIN_TO = ['Talegaon.admin@larsentoubro.com', 'PRATHMESH.PATIL2@larsentoubro.com', 'Ashish.Kekare@LARSENTOUBRO.COM']
+    ADMIN_CC = ['SIDDHARTH.RAJPUT@larsentoubro.com', 'Atul.Khedekar@larsentoubro.com']
+
+    def set_admin_lists(self, to, cc, notify=True):
+        from portal import email_service
+        cfg = email_service._stored_notification_config(self.conn)
+        email_service.update_it_notification_config(self.conn, dict(cfg, admin_to=to, admin_cc=cc, admin_notify=notify))
+
+    def test_admin_alerts_are_one_letter_to_the_admin_team(self):
+        self.set_admin_lists(self.ADMIN_TO, self.ADMIN_CC)
+        server.notify_admin_team(self.conn, None, 'NEW_STATIONERY_REQUEST', 'New Stationery Requirement: ST-1', 'A submitted ST-1.')
+        rows = self.queued()
+        self.assertEqual(len(rows), 1, 'one letter for the whole team, and no second one to the Admin Manager')
+        self.assertEqual([a.strip() for a in rows[0]['to_addr'].split(',')], self.ADMIN_TO)
+        self.assertEqual([a.strip() for a in rows[0]['cc_addr'].split(',')], self.ADMIN_CC)
+        self.assertIn('Dear Administration Team', rows[0]['body_text'])
+        bell = self.conn.execute("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND notification_type = 'NEW_STATIONERY_REQUEST'",
+                                 (server.ADMIN_ALERT_USER_ID,)).fetchone()['n']
+        self.assertGreaterEqual(bell, 1, 'the Admin Manager still sees it in the bell')
+
+        self.assertEqual(mailer.deliver_pending(self.conn), 1)
+        msg, _, _ = _text(RECEIVED[-1][1])
+        self.assertEqual([a.strip() for a in msg['To'].split(',')], self.ADMIN_TO)
+        self.assertEqual([a.strip() for a in msg['Cc'].split(',')], self.ADMIN_CC)
+        self.assertEqual(self.queued()[0]['status'], 'SENT')
+
+    def test_without_admin_addresses_the_admin_manager_is_mailed_personally(self):
+        self.set_admin_lists([], [])
+        manager = self.conn.execute("SELECT email FROM users WHERE id = ?", (server.ADMIN_ALERT_USER_ID,)).fetchone()
+        if not manager or not manager['email']:
+            self.skipTest('the Admin Manager has no e-mail address')
+        server.notify_admin_team(self.conn, None, 'NEW_STATIONERY_REQUEST', 'New Stationery Requirement: ST-2', 'x')
+        rows = self.queued()
+        self.assertEqual([r['to_addr'] for r in rows], [manager['email']])
+        self.assertIsNone(rows[0]['cc_addr'])
+
+    def test_admin_team_mail_can_be_switched_off_and_is_redirected_while_testing(self):
+        self.set_admin_lists(self.ADMIN_TO, self.ADMIN_CC, notify=False)
+        server.notify_admin_team(self.conn, None, 'NEW_STATIONERY_REQUEST', 't', 'm')
+        self.assertTrue(all(r['cc_addr'] is None for r in self.queued()), 'switched off: nothing to the team')
+        self.conn.execute("DELETE FROM mail_outbox")
+        self.conn.commit()
+        self.set_admin_lists(self.ADMIN_TO, self.ADMIN_CC)
+        with mock.patch.dict(os.environ, {'MAIL_REDIRECT_TO': 'tester@example.com'}):
+            server.notify_admin_team(self.conn, None, 'NEW_STATIONERY_REQUEST', 't', 'm')
+        rows = self.queued()
+        self.assertEqual((rows[0]['to_addr'], rows[0]['cc_addr']), ('tester@example.com', None))
+
+    def test_a_person_in_both_to_and_cc_gets_one_copy(self):
+        self.set_admin_lists(['a@larsentoubro.com', 'b@larsentoubro.com'], ['B@larsentoubro.com', 'c@larsentoubro.com'])
+        server.notify_admin_team(self.conn, None, 'NEW_STATIONERY_REQUEST', 't', 'm')
+        row = self.queued()[0]
+        self.assertEqual(row['to_addr'], 'a@larsentoubro.com, b@larsentoubro.com')
+        self.assertEqual(row['cc_addr'], 'c@larsentoubro.com')
+
+    def test_mails_about_a_request_copy_every_admin(self):
+        self.set_admin_lists(self.ADMIN_TO, self.ADMIN_CC)
+        for event in ('REQUEST_APPROVED', 'REQUEST_REJECTED', 'BOOKING_REMINDER', 'STATIONERY_ISSUED'):
+            server.create_notification(self.conn, self.user['id'], None, event, 't', 'm')
+        rows = self.queued()
+        self.assertEqual(len(rows), 4)
+        for row in rows:
+            self.assertEqual(row['to_addr'], self.user['email'])
+            self.assertEqual(row['cc_addr'].split(', '), self.ADMIN_TO + self.ADMIN_CC, row['event'])
+        self.assertEqual(mailer.deliver_pending(self.conn), 4)
+        msg, _, _ = _text(RECEIVED[-1][1])
+        self.assertEqual([a.strip() for a in msg['Cc'].split(',')], self.ADMIN_TO + self.ADMIN_CC)
+
+    def test_device_forms_and_task_mails_do_not_copy_the_admins(self):
+        self.set_admin_lists(self.ADMIN_TO, self.ADMIN_CC)
+        for event in ('DEVICE_FORM', 'TASK_ASSIGNED'):
+            server.create_notification(self.conn, self.user['id'], None, event, 't', 'm')
+        self.assertEqual([r['cc_addr'] for r in self.queued()], [None, None])
+
+    def test_no_admin_copy_when_switched_off_or_redirected(self):
+        self.set_admin_lists(self.ADMIN_TO, self.ADMIN_CC, notify=False)
+        server.create_notification(self.conn, self.user['id'], None, 'REQUEST_APPROVED', 't', 'm')
+        self.set_admin_lists(self.ADMIN_TO, self.ADMIN_CC)
+        with mock.patch.dict(os.environ, {'MAIL_REDIRECT_TO': 'tester@example.com'}):
+            server.create_notification(self.conn, self.user['id'], None, 'REQUEST_APPROVED', 't', 'm')
+        self.assertEqual([r['cc_addr'] for r in self.queued()], [None, None])
+
     def test_admin_outbox_endpoint_is_admin_only(self):
         # structural check: the route exists and is guarded like the other admin settings routes
         with open(os.path.join(ROOT, 'portal', 'server.py'), encoding='utf-8') as handle:

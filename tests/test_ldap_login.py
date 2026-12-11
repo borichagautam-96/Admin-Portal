@@ -105,13 +105,20 @@ class LdapLoginTests(unittest.TestCase):
             B, jarB = browser()
             
             self.check('config reports ldap mode', A('GET', '/api/auth/config')[1].get('mode') == 'ldap')
+            self.check('config says accounts are created automatically (the sign-in page shows a first-time hint)', A('GET', '/api/auth/config')[1].get('auto_create_accounts') is True)
+            os.environ['AUTO_CREATE_DOMAIN_USERS'] = 'false'
+            self.check('and says so when that is switched off', A('GET', '/api/auth/config')[1].get('auto_create_accounts') is False)
+            os.environ.pop('AUTO_CREATE_DOMAIN_USERS', None)
             st, d = A('GET', '/api/auth/current_user'); self.check('fresh browser is NOT logged in', d.get('user') is None)
             st, d = A('GET', '/api/requests'); self.check('data API refuses anonymous', st == 401, st)
             st, d = A('GET', '/api/users'); self.check('user directory refused for anonymous', st == 401 and 'users' not in d, st)
             
             st, d = A('POST', '/api/auth/login', {'employee_id': 'EMP101', 'password': ''}); self.check('empty password refused', st == 401, d.get('error'))
             st, d = A('POST', '/api/auth/login', {'employee_id': 'EMP101', 'password': 'wrong'}); self.check('wrong password refused', st == 401 and 'Invalid' in d.get('error', ''), d.get('error'))
-            st, d = A('POST', '/api/auth/login', {'employee_id': 'STRANGER1', 'password': 'Pass#1'}); self.check('valid LDAP but unregistered refused', st == 401 and 'not registered' in d.get('error', ''), d.get('error'))
+            os.environ['AUTO_CREATE_DOMAIN_USERS'] = 'false'
+            st, d = A('POST', '/api/auth/login', {'employee_id': 'STRANGER1', 'password': 'Pass#1'}); self.check('valid LDAP but unregistered refused when automatic creation is off', st == 401 and 'not registered' in d.get('error', ''), d.get('error'))
+            os.environ.pop('AUTO_CREATE_DOMAIN_USERS', None)
+            st, d = A('POST', '/api/auth/login', {'employee_id': 'STRANGER1', 'password': 'Pass#1'}); self.check('valid LDAP but unregistered: the account is created and the person signs in', st == 200 and d['user']['employee_id'] == 'STRANGER1' and d['user']['role_name'] == 'EMPLOYEE' and not d['user'].get('profile_completed'), d.get('error'))
             st, d = A('POST', '/api/auth/login', {'employee_id': 'x)(uid=*', 'password': 'a'}); self.check('filter-injection style PS number refused', st == 401, d.get('error'))
             
             fixture = db.get_db(); fixture.execute("UPDATE users SET profile_completed = 1 WHERE employee_id = 'EMP101'"); fixture.commit(); fixture.close()

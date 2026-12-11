@@ -14,12 +14,26 @@ const IndustrialVisitComponent = {
   init() {
     State.subscribe('viewChanged', (data) => {
       if (data.viewName === 'industrialVisit') {
-        if (!this.editRequestId) {
+        if (!this.editRequestId && !this._keepForm) {
           this.resetForm();
         }
+        this._keepForm = false;
         this.render();
+      } else if (this.editRequestId) {
+        // left the form without saving: that edit is over. Coming back starts a fresh form; keeping the old one would show
+        // the previous request's numbers and a later Submit would quietly overwrite that request.
+        this.resetForm();
       }
     });
+  },
+
+  // Reset Form: the arrow makes its turn, then the form clears (at once when motion is switched off)
+  restartForm(btn) {
+    const apply = () => { this.resetForm(); this.render(); };
+    if (!btn || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { apply(); return; }
+    if (btn.classList.contains('is-spinning')) return;
+    btn.classList.add('is-spinning');
+    setTimeout(apply, 460);
   },
 
   resetForm() {
@@ -63,10 +77,11 @@ const IndustrialVisitComponent = {
     };
   },
 
-  loadForEdit(req) {
+  // asCopy: fill the form from an earlier request but start a NEW one ("Book again").
+  loadForEdit(req, asCopy = false) {
     if (!req) return;
-    this.editRequestId = req.id;
-    this.editRequestNumber = req.request_number;
+    this.editRequestId = asCopy ? null : req.id;
+    this.editRequestNumber = asCopy ? null : req.request_number;
 
     const iv = req.industrial_visit_request || req.industrial_visit_details || {};
 
@@ -106,6 +121,10 @@ const IndustrialVisitComponent = {
       special_instructions: iv.special_instructions || req.remarks || ''
     };
 
+    if (asCopy) {
+      this.formData.request_date = State.todayKey();
+      this._keepForm = true;
+    }
     State.setView('industrialVisit');
   },
 
@@ -152,14 +171,17 @@ const IndustrialVisitComponent = {
               Discard Edits
             </button>
           ` : `
-            <button class="btn btn-secondary" data-onclick="IndustrialVisitComponent.resetForm(); IndustrialVisitComponent.render();">
-              Reset Form
+            <button class="btn btn-secondary req-reset-btn" data-onclick="IndustrialVisitComponent.restartForm(this)">
+              <svg class="req-reset-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 3 3 9 9 9"/></svg>
+              <span>Reset Form</span>
             </button>
           `}
-          <button class="btn btn-outline" data-onclick="IndustrialVisitComponent.save(true)">
-            Save as Draft
+          <button class="btn btn-outline act-save-btn" data-fx-click data-onclick="IndustrialVisitComponent.save(true)">
+            <svg class="act-save-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><g class="act-save-body"><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></g></svg>
+            <span>Save as Draft</span>
           </button>
-          <button class="btn btn-primary" data-onclick="IndustrialVisitComponent.save(false)">
+          <button class="btn btn-primary act-send-btn" data-fx-click data-onclick="IndustrialVisitComponent.save(false)">
+            <svg class="act-send-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             ${isEdit ? 'Update Industrial Visit' : 'Submit Visit Request'}
           </button>
         </div>
@@ -425,10 +447,12 @@ const IndustrialVisitComponent = {
             </div>
 
             <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 10px;">
-              <button class="btn btn-primary" style="width: 100%;" data-onclick="IndustrialVisitComponent.save(false)">
+              <button class="btn btn-primary act-send-btn" data-fx-click style="width: 100%;" data-onclick="IndustrialVisitComponent.save(false)">
+                <svg class="act-send-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                 ${isEdit ? 'Update Arrangement' : 'Submit Visit Request'}
               </button>
-              <button class="btn btn-outline" style="width: 100%;" data-onclick="IndustrialVisitComponent.save(true)">
+              <button class="btn btn-outline act-save-btn" data-fx-click style="width: 100%;" data-onclick="IndustrialVisitComponent.save(true)">
+                <svg class="act-save-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><g class="act-save-body"><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></g></svg>
                 Save Draft
               </button>
             </div>

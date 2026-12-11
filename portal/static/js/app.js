@@ -113,6 +113,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     UserManagementComponent.init();
     ReportsComponent.init();
     AuditComponent.init();
+    SearchComponent.init();
 
     // 3. View Router listener (animated panel switch)
     State.subscribe('viewChanged', (data) => {

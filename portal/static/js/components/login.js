@@ -12,10 +12,27 @@ const LoginComponent = {
     this.applyServerConfig();
   },
 
-  /* Demo shortcuts exist only when the server runs in development mode. */
+  /* "Good morning" / "Good afternoon" / "Good evening" by the local clock, and today's date above it. */
+  greeting(now = new Date()) {
+    const h = now.getHours();
+    return h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
+  },
+
+  todayText(now = new Date()) {
+    try {
+      return now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    } catch (e) {
+      return now.toDateString();
+    }
+  },
+
+  /* Demo shortcuts exist only when the server runs in development mode; the first-time hint only where accounts are
+     created automatically from the domain (real sign-in, not the development shortcut). */
   async applyServerConfig() {
     try {
       const cfg = await API.getAuthConfig();
+      const hint = document.getElementById('firstTimeHint');
+      if (hint) hint.style.display = (cfg.mode !== 'development' && cfg.auto_create_accounts) ? '' : 'none';
       if (cfg.mode === 'development') {
         const note = document.getElementById('devNote');
         const demo = document.getElementById('demoAccordion');
@@ -29,7 +46,10 @@ const LoginComponent = {
     const container = document.getElementById('loginView');
     if (!container) return;
 
-    const savedEmpId = localStorage.getItem('ad_remembered_emp_id') || '';
+    const greetingText = this.greeting();
+    const todayText = this.todayText();
+    // the old "Remember PS number" option is gone: forget anything it stored on this computer
+    try { localStorage.removeItem('ad_remembered_emp_id'); } catch (e) { /* storage blocked: nothing to clear */ }
 
     container.innerHTML = `
       <div class="auth-split-screen">
@@ -100,8 +120,9 @@ const LoginComponent = {
 
             <!-- Login Welcome Header -->
             <div class="auth-form-header">
-              <h2 class="auth-welcome-title">Welcome Back</h2>
-              <p class="auth-welcome-subtitle">Log in with your PS number and domain password.</p>
+              <div class="auth-welcome-date" id="loginDate">${esc(todayText)}</div>
+              <h2 class="auth-welcome-title" id="loginGreeting">${esc(greetingText)}</h2>
+              <p class="auth-welcome-subtitle">Sign in with your PS number and password.</p>
             </div>
 
             <!-- Dynamic Alert Box -->
@@ -119,47 +140,45 @@ const LoginComponent = {
                     class="auth-input" 
                     id="loginEmployeeId" 
                     placeholder="Enter your PS number" 
-                    value="${esc(savedEmpId)}" 
                     required 
                     autocomplete="username"
                     autocapitalize="off"
                     spellcheck="false"
                   >
+                  <svg class="auth-field-tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke-width="2"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
                 </div>
               </div>
 
               <!-- Domain Password Input -->
               <div class="auth-input-group">
                 <div class="auth-label-row">
-                  <label for="loginPassword" class="auth-label">Domain Password</label>
+                  <label for="loginPassword" class="auth-label">Password</label>
                 </div>
                 <div class="auth-input-box">
-                  <svg class="auth-field-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  <svg class="auth-field-icon auth-lock" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="lock-shackle-wrap"><path class="lock-shackle lock-shut" d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path class="lock-shackle lock-ajar" d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/></g><rect class="lock-body" x="4.5" y="10.5" width="15" height="10" rx="2.5"/><circle class="lock-keyhole" cx="12" cy="15" r="1.1" fill="currentColor" stroke="none"/><path class="lock-keyhole" d="M12 15.6v1.9"/></svg>
                   <input 
                     type="password" 
                     class="auth-input auth-input-password" 
                     id="loginPassword" 
-                    placeholder="Enter your domain password" 
+                    placeholder="Enter your password" 
                     required 
                     autocomplete="current-password"
+                    aria-describedby="loginPasswordHelp"
                   >
-                  <button type="button" id="togglePasswordBtn" class="auth-eye-btn" aria-label="Show or hide password" title="Show/Hide Password">
-                    <svg id="passEyeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <button type="button" id="togglePasswordBtn" class="auth-eye-btn" aria-label="Show password" aria-pressed="false" title="Show / hide password">
+                    <span class="auth-eye" aria-hidden="true">
+                      <svg class="eye-open" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3.1"/></svg>
+                      <svg class="eye-shut" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10c2.3 3.1 5.3 4.7 9 4.7s6.7-1.6 9-4.7"/><path d="M6.6 13.4l-1.7 2.3M12 14.8v2.9M17.4 13.4l1.7 2.3"/></svg>
+                    </span>
                   </button>
                 </div>
               </div>
 
+              <p class="auth-field-help" id="loginPasswordHelp">Use your domain password, or the one your admin set for you.</p>
+
               <div class="auth-caps" id="capsHint" role="status" aria-live="polite">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 9h-5v5H9v-5H4z"/><path d="M9 21h6"/></svg>
                 <span>Caps Lock is on</span>
-              </div>
-
-              <!-- Remember Me -->
-              <div class="auth-options-row">
-                <label class="auth-checkbox-label">
-                  <input type="checkbox" id="loginRememberMe" ${savedEmpId ? 'checked' : ''}>
-                  <span>Remember PS number</span>
-                </label>
               </div>
 
               <!-- Primary Submit Button -->
@@ -168,6 +187,12 @@ const LoginComponent = {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
               </button>
             </form>
+
+            <!-- First-time hint (shown by applyServerConfig where accounts are created automatically) -->
+            <div class="auth-first-time" id="firstTimeHint" style="display: none;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span><strong>First time here?</strong> Sign in with your PS number and domain password. Your account is set up automatically.</span>
+            </div>
 
             <!-- Collapsible Developer / Demo Access Section -->
             <div class="auth-demo-note" id="devNote" style="display: none;">Development mode: passwords are not checked.</div>
@@ -207,7 +232,7 @@ const LoginComponent = {
             <!-- Page Footer Notice -->
             <div class="auth-page-footer">
               <span>&copy; L&T Precision Engineering & Systems</span>
-              <span>Authorized personnel only</span>
+              <span class="auth-page-footer-lock"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Authorized personnel only</span>
             </div>
             </div>
 
@@ -233,19 +258,51 @@ const LoginComponent = {
 
     const toggleBtn = document.getElementById('togglePasswordBtn');
     const passInput = document.getElementById('loginPassword');
-    const passEyeIcon = document.getElementById('passEyeIcon');
     if (toggleBtn && passInput) {
       toggleBtn.addEventListener('click', () => {
-        const isPass = passInput.type === 'password';
-        passInput.type = isPass ? 'text' : 'password';
-        if (passEyeIcon) {
-          if (isPass) {
-            passEyeIcon.innerHTML = '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>';
-          } else {
-            passEyeIcon.innerHTML = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
-          }
-        }
+        const reveal = passInput.type === 'password';
+        passInput.type = reveal ? 'text' : 'password';
+        toggleBtn.classList.toggle('is-revealed', reveal);       // CSS: the open eye gives way to the eye shut
+        const box = passInput.closest('.auth-input-box');
+        if (box) box.classList.toggle('is-unlocked', reveal);    // CSS: the padlock opens
+        toggleBtn.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
+        passInput.focus();
       });
+    }
+
+    // a green tick once the PS number has text; typing in a field clears its error
+    const psInput = document.getElementById('loginEmployeeId');
+    const syncTick = () => {
+      if (!psInput) return;
+      const box = psInput.closest('.auth-input-box');
+      if (box) box.classList.toggle('is-filled', psInput.value.trim().length > 0);
+    };
+    [psInput, passInput].forEach((el) => {
+      if (!el) return;
+      el.addEventListener('input', () => { this.setFieldError(el, false); syncTick(); });
+    });
+    if (psInput) {
+      psInput.addEventListener('change', syncTick);
+      psInput.addEventListener('blur', syncTick);
+      syncTick();
+      setTimeout(syncTick, 400);                                  // browser autofill arrives a moment after the page
+    }
+  },
+
+  /* Mark one field as wrong or empty: red border and a short shake (clears when the person types in it). */
+  setFieldError(input, on) {
+    if (!input) return;
+    const group = input.closest('.auth-input-group');
+    const box = input.closest('.auth-input-box');
+    input.setAttribute('aria-invalid', on ? 'true' : 'false');
+    if (group) group.classList.toggle('has-error', !!on);
+    if (box) {
+      box.classList.remove('is-shaking');
+      if (on) {
+        void box.offsetWidth;                                      // restart the animation when it is already running
+        box.classList.add('is-shaking');
+      }
     }
   },
 
@@ -269,21 +326,24 @@ const LoginComponent = {
 
     const empIdInput = document.getElementById('loginEmployeeId');
     const passInput = document.getElementById('loginPassword');
-    const rememberCheckbox = document.getElementById('loginRememberMe');
     const submitBtn = document.getElementById('loginSubmitBtn');
     const alertBox = document.getElementById('loginAlertBox');
 
     const empId = empIdInput ? empIdInput.value.trim() : '';
     const password = passInput ? passInput.value : '';
 
+    this.setFieldError(empIdInput, false);
+    this.setFieldError(passInput, false);
     if (!empId) {
       this.showAlert('Please enter your PS number.', 'error');
+      this.setFieldError(empIdInput, true);
       if (empIdInput) empIdInput.focus();
       return;
     }
 
     if (!password) {
-      this.showAlert('Please enter your domain password.', 'error');
+      this.showAlert('Please enter your password.', 'error');
+      this.setFieldError(passInput, true);
       if (passInput) passInput.focus();
       return;
     }
@@ -305,17 +365,11 @@ const LoginComponent = {
       });
       clearTimeout(stageTimer);
 
-      if (rememberCheckbox && rememberCheckbox.checked) {
-        localStorage.setItem('ad_remembered_emp_id', empId);
-      } else {
-        localStorage.removeItem('ad_remembered_emp_id');
-      }
-
       // Let the spinner be seen, then confirm before moving on.
       await this.wait(Math.max(0, 700 - (performance.now() - startedAt)));
       succeeded = true;
       this.setBtnState(submitBtn, 'success', 'Logged In Successfully');
-      await this.wait(750);
+      await this.wait(600);
 
       if (/^Local password/i.test(res.auth_source || '')) {
         State.showToast('Logged in with your local password: the domain server could not be reached.', 'info');
@@ -329,6 +383,10 @@ const LoginComponent = {
         if (loginView) loginView.style.display = 'none';
         await ProfileSetupComponent.show(res.ldap_profile);
       } else {
+        // Smooth handover: the login screen fades away, then the module hub
+        // rises in (CSS: body.logging-in, glass.css section 20).
+        document.body.classList.add('logging-in');
+        await this.wait(440);
         this.hide();
         State.setView('dashboard');
         window.HubComponent?.clearModule();
@@ -337,11 +395,10 @@ const LoginComponent = {
     } catch (err) {
       clearTimeout(stageTimer);
       this.showAlert(err.message || 'Unable to log in. Please verify your credentials and try again.', 'error');
-      if (submitBtn) {
-        submitBtn.classList.remove('field-shake');
-        void submitBtn.offsetWidth;
-        submitBtn.classList.add('field-shake');
-      }
+      // the server cannot say which of the two was wrong; an unknown PS number is the one it can tell apart
+      const psProblem = /not registered|valid PS/i.test(String(err.message || ''));
+      this.setFieldError(psProblem ? empIdInput : passInput, true);
+      if (!psProblem && passInput) { passInput.focus(); passInput.select(); }
     } finally {
       if (submitBtn) {
         const reset = () => {
@@ -422,6 +479,7 @@ const LoginComponent = {
     document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
     this.render();
     this.bindEvents();
+    this.applyServerConfig();
   },
 
   hide() {
@@ -429,6 +487,10 @@ const LoginComponent = {
     const appSidebar = document.getElementById('appSidebar');
     const appNavbar = document.querySelector('.app-navbar');
     const mainShell = document.querySelector('.app-main');
+
+    // Clear the sign-out / sign-in choreography so the shell comes back
+    // clean next time
+    document.body.classList.remove('signing-out', 'just-logged-out', 'logging-in', 'signout-from-hub');
 
     document.documentElement.style.overflow = '';
     document.body.style.overflow = '';
@@ -457,6 +519,8 @@ const LoginComponent = {
     State.clearSession();
     window.HubComponent?.clearModule();
     window.HubComponent?.close(true);
+    // The login screen rises back in with its own entrance animation
+    document.body.classList.add('just-logged-out');
     this.show();
   }
 };

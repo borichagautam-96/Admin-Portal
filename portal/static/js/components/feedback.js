@@ -360,6 +360,7 @@ const FeedbackComponent = {
           ${whoHtml}
           <span>${esc(this.whenText(r.created_at))}</span>
           <span class="fb-ref">${esc(r.reference_no)}</span>
+          ${r.request_number ? `<span class="fb-ref">Request ${esc(r.request_number)}</span>` : ''}
         </div>
         <p class="fb-message${long ? ' is-clamped' : ''}">${esc(r.message)}</p>
         ${long ? '<button type="button" class="fb-toggle" data-onclick="FeedbackComponent.toggleMessage(this)">Show more</button>' : ''}
@@ -426,10 +427,10 @@ const FeedbackComponent = {
       State.showToast('There is no feedback to export.', 'error');
       return;
     }
-    const head = ['Reference', 'Date', 'Rating', 'Kind', 'Area', 'Subject', 'Message', 'From', 'PS number', 'Department', 'Status', 'Internal note'];
+    const head = ['Reference', 'Request', 'Date', 'Rating', 'Kind', 'Area', 'Subject', 'Message', 'From', 'PS number', 'Department', 'Status', 'Internal note'];
     const lines = [head.map((h) => this.csvCell(h)).join(',')];
     this.data.feedback.forEach((r) => {
-      lines.push([r.reference_no, r.created_at, r.rating, r.category_label, r.area_label, r.subject, r.message,
+      lines.push([r.reference_no, r.request_number || '', r.created_at, r.rating, r.category_label, r.area_label, r.subject, r.message,
         r.anonymous ? 'Anonymous' : r.user_name, r.anonymous ? '' : r.user_ps, r.anonymous ? '' : r.user_department,
         r.status_label, r.admin_note].map((v) => this.csvCell(v)).join(','));
     });

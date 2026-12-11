@@ -1,0 +1,17 @@
+{
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/*.pyc": true,
+    ".claude": true,
+    ".impeccable": true,
+    ".git": true
+  },
+  "explorer.sortOrder": "type",
+  "explorer.compactFolders": false,
+  "search.exclude": {
+    "dist": true,
+    "redhat": true,
+    "LAPTOP & MOBILE FORM APPLICATION": true,
+    "**/.venv": true
+  }
+}

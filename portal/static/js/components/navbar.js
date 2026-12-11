@@ -3,11 +3,28 @@
  */
 
 const NavbarComponent = {
+  POLL_MS: 60000,        // how often the bell checks for new notifications
+  _pollTimer: null,
+
   init() {
     this.render();
     this.bindEvents();
+    this.startPolling();
     State.subscribe('userChanged', () => this.render());
     State.subscribe('viewChanged', (data) => this.updateBreadcrumb(data.viewName));
+  },
+
+  // Keep the bell current without a page reload: poll while the tab is visible and
+  // refresh as soon as the user comes back to it. Nothing runs while signed out.
+  startPolling() {
+    if (this._pollTimer) return;
+    this._pollTimer = setInterval(() => {
+      if (document.hidden || !State.currentUser) return;
+      this.updateNotificationBadge();
+    }, this.POLL_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && State.currentUser) this.updateNotificationBadge();
+    });
   },
 
   render() {

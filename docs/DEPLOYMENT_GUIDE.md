@@ -139,13 +139,39 @@ sudo systemctl status admin-portal
 
 ---
 
-### Option C: Docker Container Deployment
+### Option C: Docker Container Deployment (Red Hat / Linux VM) - recommended for the Linux VM
 
-If your office infrastructure utilizes Docker or Docker Desktop:
+A ready-to-run bundle is built with one command on a machine that has Docker and the project:
+
 ```bash
-docker compose up -d
+bash deploy/build_bundle.sh            # -> dist/admin-portal-<version>.tar  (+ .sha256)
 ```
-The portal will immediately be accessible at `http://<server-ip>:8000`.
+
+It first makes a **clean copy** of the working database (requests, comments, attachments, notifications, tasks, audit log, e-mail log
+and feedback are emptied; people, master data, stationery and reference data are kept; the working `admin_portal.db` is only read),
+builds the image for `linux/amd64`, and packs the image with `docker-compose.yml`, a settings template, `deploy.sh` and a guide.
+
+On the Red Hat VM (Docker and the compose plugin installed; no internet needed for the portal itself):
+
+```bash
+tar -xf admin-portal-<version>.tar && cd admin-portal-<version>
+sudo ./deploy.sh install      # first run creates .env: edit LDAP_URI_DIC / LDAP_URI_LTSB / PORTAL_URL, then run it again
+sudo ./deploy.sh check-ldap   # domain controllers: DNS, port, StartTLS, certificate (no password)
+sudo ./deploy.sh test-login 123456   # which source accepts a sign-in: the DOMAIN or the DATABASE
+```
+
+`README-RHEL.md` inside the bundle covers Docker installation, firewalld, HTTPS, SELinux, backup/restore and updates.
+
+**Sign-in order in this deployment:** the domain (LDAP) is asked first. If it does not know the PS number, refuses the password, or
+cannot be reached, the portal tries the password stored (hashed) in the database for that PS number (for example PS `123456`).
+`LOCAL_AFTER_DOMAIN_REJECT=false` limits the fallback to "domain unreachable" only. Nobody is created automatically at login.
+
+**Data:** the database and uploaded files live in the Docker volume `lt-admin-portal-data`. The clean database is copied in on the
+very first start only; later starts and updates never touch it. `SEED_DEMO_DATA=false` is fixed in the image, so an empty database
+never receives demo people or requests.
+
+**Verification:** `python tests/docker_integration.py` unpacks the newest bundle, installs it with `deploy.sh`, and tests the running
+container against a fake domain controller (LDAP-first sign-in, the database fallback, domain down, restart, backup/restore, HTTPS).
 
 ---
 
@@ -178,7 +204,7 @@ Create a `.env` file in the project folder (next to `portal/`) (copy `.env.examp
 
 ### Logging in and creating accounts
 
-* Users log in with their **PS number** and **domain password**. Nobody is registered automatically.
+* Users log in with their **PS number** and **domain password**. A person the domain accepts who has no portal account yet gets one automatically (role Employee; name and e-mail from the directory) and confirms their details on the first-login screen. Set `AUTO_CREATE_DOMAIN_USERS=false` to require an Admin to add people first. A person an Admin deactivated is never re-created.
 * An Admin creates each account in **User Management**. On that user's first login the portal reads their name, email and location from the directory and shows a "Complete your profile" screen.
 * The very first admin has to be created from the command line:
 

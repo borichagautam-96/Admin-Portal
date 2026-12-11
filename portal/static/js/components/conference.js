@@ -91,11 +91,14 @@ const ConferenceComponent = {
     internal_attendees: '',
     customer_attendees: '',
     visitor_attendees: '',
+    other_attendees: '',
     foreign_national_attendees: '',
     total_attendees: '',
     name_tallies: '',
     services: [],
     pantry_services: {},
+    beverage_serve_time: '',
+    extra_servings: [],
     other_service_description: '',
     food_arrangements: [],
     additional_requirements: {
@@ -121,17 +124,45 @@ const ConferenceComponent = {
   secondSlot: null,
   editRequestId: null,
   editRequestNumber: null,
-  _occupancyAcknowledged: false,
+  // The room-size advice is shown ONCE for a given room and head-count. What the person decided (keep it, or switch) is
+  // remembered for that pair, so the pop-up does not come back while they go back and forth between steps, re-select the same
+  // room or touch an unrelated field. It is only shown again when the room or the number of attendees really changes.
+  _occupancyAckKey: null,
 
   async init() {
     State.subscribe('viewChanged', (data) => {
       if (data.viewName === 'conference') {
-        if (!this.editRequestId) {
+        // _keepForm: the form was just filled from an earlier request ("Book again"), so do not wipe it
+        if (!this.editRequestId && !this._keepForm) {
           this.resetForm();
         }
+        this._keepForm = false;
+        this.applyPrefill();
         this.render();
+      } else if (this.editRequestId) {
+        // left the form without saving: that edit is over. Coming back starts a fresh form; keeping the old one would show
+        // the previous request's numbers and a later Submit would quietly overwrite that request.
+        this.resetForm();
       }
     });
+  },
+
+  // Start a fresh booking with a room and/or date already chosen (used by the availability browser).
+  startBooking(opts) {
+    this.resetForm();
+    this._prefill = opts || null;
+    State.setView('conference');
+  },
+
+  applyPrefill() {
+    const p = this._prefill;
+    this._prefill = null;
+    if (!p || this.editRequestId) return;
+    if (p.date) this.formData.request_date = p.date;
+    if (p.roomId) {
+      this.formData.conference_room_id = p.roomId;
+      this.formData.conference_room_name = p.roomName || '';
+    }
   },
 
   getOdcPackages() {
@@ -168,9 +199,10 @@ const ConferenceComponent = {
     return text.includes('ALMOND') || text.includes('CASHEW') || text.includes('DRY_FRUIT') || text.includes('DRY FRUIT');
   },
 
-  loadForEdit(req) {
-    this.editRequestId = req.id;
-    this.editRequestNumber = req.request_number;
+  // asCopy: fill the form from an earlier request but start a NEW booking ("Book again").
+  loadForEdit(req, asCopy = false) {
+    this.editRequestId = asCopy ? null : req.id;
+    this.editRequestNumber = asCopy ? null : req.request_number;
     const cb = req.conference_booking || {};
     const add = req.additional_requirements || {};
     const srvs = req.conference_services || [];
@@ -191,10 +223,13 @@ const ConferenceComponent = {
       internal_attendees: cb.internal_attendees || req.internal_attendees || 0,
       customer_attendees: cb.customer_attendees || req.customer_attendees || 0,
       visitor_attendees: cb.visitor_attendees || req.visitor_attendees || 0,
+      other_attendees: cb.other_attendees || req.other_attendees || 0,
       foreign_national_attendees: cb.foreign_national_attendees || req.foreign_national_attendees || 0,
       total_attendees: cb.total_attendees || req.total_attendees || 1,
       name_tallies: cb.name_tallies || req.name_tallies || '',
       pantry_services: {},
+      beverage_serve_time: '',
+      extra_servings: [],
       other_service_description: '',
       food_arrangements: foods.map(f => ({
         meal_type: f.meal_type || 'LUNCH',
@@ -227,9 +262,20 @@ const ConferenceComponent = {
       if (s.service_type === 'OTHERS') {
         this.formData.other_service_description = s.other_description || '';
       } else {
-        this.formData.pantry_services[s.service_type] = s.quantity;
+        const serving = parseInt(s.serving_no) || 1;
+        if (serving > 1) {
+          // an additional beverage serving: it has its own time and quantities
+          const extras = this.formData.extra_servings;
+          while (extras.length < serving - 1) extras.push({ time: '', items: {} });
+          extras[serving - 2].items[s.service_type] = s.quantity;
+          if (s.serve_time) extras[serving - 2].time = s.serve_time;
+        } else {
+          this.formData.pantry_services[s.service_type] = s.quantity;
+          if (s.serve_time && !this.formData.beverage_serve_time) this.formData.beverage_serve_time = s.serve_time;
+        }
       }
     });
+    this.activeServing = 0;
 
     this.currentStep = 1;
 
@@ -242,6 +288,17 @@ const ConferenceComponent = {
       this.secondSlot = { roomId: room.id, roomName: room.room_name, startTime: this.formData.end_time, endTime: this.formData.end_time, index: hi };
       this.selectionPhase = 2;
     }
+    if (asCopy) {
+      // a new booking: today, and no time chosen, because the room must be checked again
+      this.formData.request_date = this.todayStr();
+      this.formData.start_time = '';
+      this.formData.end_time = '';
+      this.firstSlot = null;
+      this.secondSlot = null;
+      this.selectionPhase = 0;
+      this._occupancyAckKey = null;
+      this._keepForm = true;
+    }
     State.setView('conference');
   },
 
@@ -249,7 +306,9 @@ const ConferenceComponent = {
     this.editRequestId = null;
     this.editRequestNumber = null;
     this.currentStep = 1;
-    this._occupancyAcknowledged = false;
+    this.activeServing = 0;
+    this._occupancyAckKey = null;
+    if (window.RoomFinderComponent) RoomFinderComponent.reset();
 
     this.formData = {
       meeting_title: '',
@@ -263,11 +322,14 @@ const ConferenceComponent = {
       internal_attendees: '',
       customer_attendees: '',
       visitor_attendees: '',
+      other_attendees: '',
       foreign_national_attendees: '',
       total_attendees: '',
       name_tallies: '',
       services: [],
       pantry_services: {},
+      beverage_serve_time: '',
+      extra_servings: [],
       other_service_description: '',
       food_arrangements: [],
       additional_requirements: {
@@ -413,9 +475,13 @@ const ConferenceComponent = {
 
     const selectedRoom = rooms.find(r => r.id == this.formData.conference_room_id) || { capacity: 20, room_name: 'Selected Room' };
     const isExceeded = (this.formData.total_attendees || 0) > selectedRoom.capacity;
+    const finderHtml = window.RoomFinderComponent ? RoomFinderComponent.html() : '';
 
     return `
       <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 18px;">Step 1: Meeting, Schedule & Attendee Details</h3>
+
+      <!-- Smart room finder: describe the meeting in words, get the free rooms -->
+      ${finderHtml}
 
       <!-- Core Meeting & Attendee Grid -->
       <div class="form-grid" style="margin-bottom: 20px;">
@@ -452,6 +518,12 @@ const ConferenceComponent = {
         </div>
 
         <div class="form-group">
+          <label class="form-label">Other than Customers</label>
+          <input type="number" min="0" class="form-input" id="confOtherAtt" value="${esc(this.formData.other_attendees || 0)}">
+          <span class="form-help">Guests who are neither customers nor visitors</span>
+        </div>
+
+        <div class="form-group">
           <label class="form-label">Foreign Nationals</label>
           <input type="number" min="0" class="form-input" id="confForeignAtt" value="${esc(this.formData.foreign_national_attendees)}">
           <span class="form-help">Requires security pass</span>
@@ -480,7 +552,7 @@ const ConferenceComponent = {
           <div style="display: flex; flex-direction: column;">
             <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Your booking</span>
             <div style="font-weight: 700; font-size: 1.05rem; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-              <span id="summaryRoomName">${esc(this.formData.conference_room_name)}</span>
+              <span id="summaryRoomName">${esc(this.formData.conference_room_name || 'No room chosen')}</span>
               <span class="status-time-tag" id="summaryTimeTag">${hasTime ? `${esc(this.formData.start_time)} &ndash; ${esc(this.formData.end_time)}` : 'Pick a time'}</span>
             </div>
           </div>
@@ -602,6 +674,7 @@ const ConferenceComponent = {
   },
 
   renderOccupancyBannerHtml(total, roomId) {
+    if (!roomId) return '';             // no room chosen yet (or cleared): there is nothing to advise about
     const rec = this.getOccupancyRecommendation(total, roomId);
     if (!rec) {
       const rooms = State.conferenceRooms || [];
@@ -695,7 +768,7 @@ const ConferenceComponent = {
     const durationLabel = hours > 0 ? (mins > 0 ? `${hours} hr ${mins} mins` : `${hours} hr${hours > 1 ? 's' : ''}`) : `${mins} mins`;
     const slotCount = Math.round(diffMins / 30);
 
-    if (roomEl) roomEl.textContent = `${this.formData.conference_room_name}`;
+    if (roomEl) roomEl.textContent = this.formData.conference_room_name || 'No room chosen';
     if (timeEl) timeEl.textContent = hasTime ? `${this.formData.start_time} – ${this.formData.end_time}` : 'Pick a time';
     if (badgeEl) badgeEl.textContent = hasTime ? `${durationLabel} (${slotCount} slot${slotCount > 1 ? 's' : ''})` : 'No time chosen';
     const bar = document.getElementById('confSelectionStatusCard');
@@ -717,7 +790,7 @@ const ConferenceComponent = {
 
     // Update room card highlight without destroying cards
     document.querySelectorAll('.room-card-selector').forEach(card => {
-      if (card.textContent.includes(this.formData.conference_room_name)) {
+      if (this.formData.conference_room_name && card.textContent.includes(this.formData.conference_room_name)) {
         card.classList.add('selected');
       } else {
         card.classList.remove('selected');
@@ -728,11 +801,18 @@ const ConferenceComponent = {
     this.updateOccupancyBannerUI();
   },
 
+  /* "Clear": forget the whole choice, time AND room, so "Your booking", the Conference Room Overview and the timetable all
+     go back to the way they look before anything is picked. (It used to clear only the timetable highlight.) */
   resetSelection() {
     this.saveStepInputs();
     this.selectionPhase = 0;
     this.firstSlot = null;
     this.secondSlot = null;
+    this.formData.start_time = '';
+    this.formData.end_time = '';
+    this.formData.conference_room_id = null;
+    this.formData.conference_room_name = '';
+    this._occupancyAckKey = null;
     this.updateStep1SummaryUI();
   },
 
@@ -871,8 +951,8 @@ const ConferenceComponent = {
 
   applyOccupancyRecommendation(roomId, roomName, proceedNext = false) {
     ModalsComponent.closeModal();
-    this._occupancyAcknowledged = true;
     this.selectRoom(roomId, roomName, true);
+    this.acknowledgeOccupancy();
     State.showToast(`Switched booking to ${roomName}.`, 'success');
     if (proceedNext) {
       this.currentStep++;
@@ -882,12 +962,18 @@ const ConferenceComponent = {
 
   dismissOccupancyModal(proceedNext = false) {
     ModalsComponent.closeModal();
-    this._occupancyAcknowledged = true;
+    this.acknowledgeOccupancy();
     if (proceedNext) {
       this.currentStep++;
       this.render();
     }
   },
+
+  occupancyKey() {
+    return `${this.formData.conference_room_id || ''}|${parseInt(this.formData.total_attendees) || 0}`;
+  },
+  isOccupancyAcknowledged() { return this._occupancyAckKey === this.occupancyKey(); },
+  acknowledgeOccupancy() { this._occupancyAckKey = this.occupancyKey(); },
 
   checkOccupancy(force = false) {
     const total = this.formData.total_attendees || 0;
@@ -921,13 +1007,6 @@ const ConferenceComponent = {
     }
     this.updateStep1SummaryUI();
     this.updateOccupancyBannerUI();
-
-    if (!skipModal) {
-      const rec = this.getOccupancyRecommendation(this.formData.total_attendees, roomId);
-      if (rec) {
-        this.showOccupancySuggestionModal(rec, false);
-      }
-    }
   },
 
   // 2-Click Slot Selection Engine
@@ -1171,17 +1250,56 @@ const ConferenceComponent = {
       State.showToast('No free room for that length of time.', 'error');
       return;
     }
+    this.selectRange(best.room.id, best.room.room_name, best.lo, best.hi);
+  },
+
+  /* Choose a room and a run of slots (timeline indexes, both included) as if the person had dragged across them. */
+  selectRange(roomId, roomName, lo, hi) {
+    const tl = (this.allRoomsAvailability.find(ra => ra.room.id == roomId) || {}).timeline || [];
+    if (!tl[lo] || !tl[hi]) return false;
     this.saveStepInputs();
-    this.formData.conference_room_id = best.room.id;
-    this.formData.conference_room_name = best.room.room_name;
-    this.formData.start_time = best.tl[best.lo].start_time;
-    this.formData.end_time = best.tl[best.hi].end_time;
-    this.firstSlot = { roomId: best.room.id, roomName: best.room.room_name, startTime: best.tl[best.lo].start_time, endTime: best.tl[best.lo].end_time, index: best.lo };
-    this.secondSlot = { roomId: best.room.id, roomName: best.room.room_name, startTime: best.tl[best.hi].start_time, endTime: best.tl[best.hi].end_time, index: best.hi };
+    this.formData.conference_room_id = roomId;
+    this.formData.conference_room_name = roomName;
+    this.formData.start_time = tl[lo].start_time;
+    this.formData.end_time = tl[hi].end_time;
+    this.firstSlot = { roomId, roomName, startTime: tl[lo].start_time, endTime: tl[lo].end_time, index: lo };
+    this.secondSlot = { roomId, roomName, startTime: tl[hi].start_time, endTime: tl[hi].end_time, index: hi };
     this.selectionPhase = 2;
     this.updateStep1SummaryUI();
-    const pill = document.querySelector(`.matrix-slot-pill[data-room="${best.room.id}"][data-index="${best.lo}"]`);
+    const pill = document.querySelector(`.matrix-slot-pill[data-room="${roomId}"][data-index="${lo}"]`);
     if (pill && pill.scrollIntoView) pill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    return true;
+  },
+
+  /* "Use this room" on a smart room finder result: move to its day, fill in the head count when the form has none yet,
+     and pick the room and time. Returns false when the slot was taken in the meantime (the finder then searches again). */
+  async applyFinderChoice(choice, people) {
+    this.saveStepInputs();
+    this.clearTimeSelection();
+    const dateInput = document.getElementById('confDate');
+    if (dateInput && dateInput.value !== choice.date) {
+      dateInput.value = choice.date;
+      dateInput.dispatchEvent(new Event('input', { bubbles: true }));     // refreshes the date picker's display
+    }
+    this.formData.request_date = choice.date;
+    if (people) {
+      const team = document.getElementById('confInternalAtt');
+      if (this.formData.total_attendees > 0) {
+        if (this.formData.total_attendees !== people) State.showToast(`The form says ${this.formData.total_attendees} attendees; the search was for ${people}.`, 'info');
+      } else if (team) {
+        team.value = people;
+        team.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+    await this.updateMultiRoomAvailability();
+    const tl = (this.allRoomsAvailability.find(ra => ra.room.id == choice.room_id) || {}).timeline || [];
+    const lo = tl.findIndex(sl => sl.start_time === choice.start_time);
+    const hi = tl.findIndex(sl => sl.end_time === choice.end_time);
+    if (lo < 0 || hi < lo || tl.slice(lo, hi + 1).some(sl => !sl.is_available)) {
+      State.showToast('That slot has just been taken. Showing the latest options.', 'error');
+      return false;
+    }
+    return this.selectRange(choice.room_id, choice.room_name, lo, hi);
   },
 
   /* Drag across free slots to pick a range; a plain click keeps the two-click flow. */
@@ -1354,25 +1472,108 @@ const ConferenceComponent = {
     }
   },
 
-  getConferenceBeverageSum() {
+  /* ---- Beverage servings ------------------------------------------------------------------------------------------
+     Beverages can be served more than once: the main serving plus up to three additional ones, each with its own time and
+     its own quantities. In every serving all beverages together are limited to the number of attendees. Snacks and
+     Almond & Cashew are not tied to a serving. */
+  MAX_SERVINGS: 4,
+  activeServing: 0,                        // 0 = the main serving, 1.. = the additional servings
+
+  servingCount() { return 1 + (this.formData.extra_servings || []).length; },
+
+  servingItems(idx = this.activeServing) {
+    if (idx === 0) return this.formData.pantry_services;
+    const extra = (this.formData.extra_servings || [])[idx - 1];
+    return extra ? extra.items : {};
+  },
+
+  servingTime(idx = this.activeServing) {
+    if (idx === 0) return this.formData.beverage_serve_time || this.formData.start_time || '';
+    const extra = (this.formData.extra_servings || [])[idx - 1];
+    return extra ? extra.time : '';
+  },
+
+  getConferenceBeverageSum(idx = this.activeServing) {
     let sum = 0;
-    const services = this.formData.pantry_services || {};
+    const items = this.servingItems(idx);
     (this.pantryCatalog || []).forEach(item => {
       if (item.is_beverage) {
-        sum += (services[item.item_key] || 0);
+        sum += (items[item.item_key] || 0);
       }
     });
     return sum;
   },
 
+  /* an additional serving starts two hours after the one before it, kept inside the meeting */
+  suggestServingTime(previous) {
+    const start = this.timeToMinutes(this.formData.start_time), end = this.timeToMinutes(this.formData.end_time);
+    let minutes = this.timeToMinutes(previous || this.formData.start_time) + 120;
+    if (end && minutes > end) minutes = end;
+    if (start && minutes < start) minutes = start;
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  },
+
+  selectServing(index) {
+    this.activeServing = index;
+    this.render();
+  },
+
+  addServing() {
+    if (this.servingCount() >= this.MAX_SERVINGS) {
+      State.showToast(`A booking can have at most ${this.MAX_SERVINGS} beverage servings.`, 'warning');
+      return;
+    }
+    this.formData.extra_servings = this.formData.extra_servings || [];
+    this.formData.extra_servings.push({ time: this.suggestServingTime(this.servingTime(this.servingCount() - 1)), items: {} });
+    this.activeServing = this.formData.extra_servings.length;
+    this.render();
+  },
+
+  removeServing(index) {
+    if (index < 1) return;
+    this.formData.extra_servings.splice(index - 1, 1);
+    this.activeServing = 0;
+    this.render();
+  },
+
+  setServingTime(value) {
+    if (this.activeServing === 0) this.formData.beverage_serve_time = value;
+    else if (this.formData.extra_servings[this.activeServing - 1]) this.formData.extra_servings[this.activeServing - 1].time = value;
+    // the tab shows the time: refresh its label without redrawing the step
+    const tabs = document.querySelectorAll('#confServingTabs .um-tab');
+    if (tabs[this.activeServing]) tabs[this.activeServing].textContent = `Serving ${this.activeServing + 1}${value ? ' \u00b7 ' + value : ''}`;
+  },
+
+  /* ---- Almond & Cashew: the number of bowls is fixed by the room (set per room under Master Data), not chosen ---------- */
+  roomCashewBowls() {
+    const room = (State.conferenceRooms || []).find(r => r.id == this.formData.conference_room_id);
+    return room ? (parseInt(room.cashew_bowls) || 0) : 0;
+  },
+
+  /* keep Almond & Cashew in step with the room and the guests: customers only, and the room's own number of bowls */
+  syncCashewToRoom() {
+    const bowls = this.roomCashewBowls();
+    const hasCustomers = (this.formData.customer_attendees || 0) > 0;
+    (this.pantryCatalog || []).forEach(item => {
+      if (!this.isAlmondCashewItem(item.item_key, item.display_name)) return;
+      const current = this.formData.pantry_services[item.item_key] || 0;
+      if (!hasCustomers) this.formData.pantry_services[item.item_key] = 0;
+      else if (current > 0 && bowls > 0) this.formData.pantry_services[item.item_key] = bowls;
+    });
+  },
+
   changeStep2Qty(key, delta) {
     if (!this.formData.pantry_services) this.formData.pantry_services = {};
     const itemDef = (this.pantryCatalog || []).find(i => i.item_key === key);
-    const current = this.formData.pantry_services[key] || 0;
+    const isBeverage = !!(itemDef && itemDef.is_beverage);
+    const isCashew = this.isAlmondCashewItem(key, itemDef?.display_name);
+    // beverages belong to the serving being edited; everything else is a single entry
+    const items = isBeverage ? this.servingItems() : this.formData.pantry_services;
+    const current = items[key] || 0;
     const totalAtt = this.formData.total_attendees || 1;
 
-    // Check Almond & Cashew Customer Only rule
-    if (this.isAlmondCashewItem(key, itemDef?.display_name) && delta > 0) {
+    // Almond & Cashew Customer Only rule
+    if (isCashew && delta > 0) {
       const customerCount = this.formData.customer_attendees || 0;
       if (customerCount <= 0) {
         State.showToast(
@@ -1383,20 +1584,23 @@ const ConferenceComponent = {
       }
     }
 
-    // Strict check ONLY for beverages
-    if (itemDef?.is_beverage && delta > 0) {
+    // Strict check ONLY for beverages, serving by serving
+    if (isBeverage && delta > 0) {
       const currentBevSum = this.getConferenceBeverageSum();
       if (currentBevSum + delta > totalAtt) {
+        const which = this.servingCount() > 1 ? ` in serving ${this.activeServing + 1}` : '';
         State.showToast(
-          `Total beverages combined (${currentBevSum + delta}) cannot exceed total attendees count (${totalAtt}). Snacks/refreshments are unrestricted.`,
+          `Total beverages combined${which} (${currentBevSum + delta}) cannot exceed total attendees count (${totalAtt}). Snacks/refreshments are unrestricted.`,
           'warning'
         );
         return;
       }
     }
 
-    const next = Math.max(0, current + delta);
-    this.formData.pantry_services[key] = next;
+    let next = Math.max(0, current + delta);
+    const bowls = isCashew ? this.roomCashewBowls() : 0;
+    if (isCashew && bowls > 0) next = delta > 0 ? bowls : 0;      // all or nothing: the room decides how many
+    items[key] = next;
 
     // Sync legacy services array
     this.formData.services = Object.entries(this.formData.pantry_services)
@@ -1407,6 +1611,7 @@ const ConferenceComponent = {
     if (input) input.value = next;
 
     this.updateStep2QuotaUI();
+    if (isCashew && bowls > 0) this.render();                      // the Add / Remove button changes
   },
 
   updateStep2QuotaUI() {
@@ -1440,21 +1645,55 @@ const ConferenceComponent = {
   },
 
   renderStep2() {
-    if (!this.formData.pantry_services) {
-      this.formData.pantry_services = {};
-    }
+    if (!this.formData.pantry_services) this.formData.pantry_services = {};
+    if (!this.formData.extra_servings) this.formData.extra_servings = [];
+    if (this.activeServing >= this.servingCount()) this.activeServing = 0;
+    this.syncCashewToRoom();
 
     const catalog = this.pantryCatalog || [];
     const beverages = catalog.filter(i => i.is_beverage);
     const snacks = catalog.filter(i => !i.is_beverage);
 
-    const bevSum = this.getConferenceBeverageSum();
+    const idx = this.activeServing;
+    const servingItems = this.servingItems(idx);
+    const bevSum = this.getConferenceBeverageSum(idx);
     const totalAtt = this.formData.total_attendees || 1;
     const remaining = Math.max(0, totalAtt - bevSum);
     const percent = Math.min(100, Math.round((bevSum / totalAtt) * 100));
+    const bowls = this.roomCashewBowls();
+    const roomName = this.formData.conference_room_name || 'the room';
+
+    // one tab per serving, each showing when it is served
+    const tabsHtml = Array.from({ length: this.servingCount() }, (_, i) => {
+      const time = this.servingTime(i);
+      const activeClass = i === idx ? ' active' : '';
+      const label = `Serving ${i + 1}${time ? ' \u00b7 ' + time : ''}`;
+      return `<button type="button" class="um-tab${esc(activeClass)}" data-onclick="ConferenceComponent.selectServing(${jsArg(i)})">${esc(label)}</button>`;
+    }).join('');
+    const addHtml = this.servingCount() < this.MAX_SERVINGS
+      ? '<button type="button" class="btn btn-outline btn-sm" data-onclick="ConferenceComponent.addServing()">+ Additional serving</button>' : '';
+    const removeHtml = idx > 0
+      ? `<button type="button" class="btn btn-outline btn-sm" data-onclick="ConferenceComponent.removeServing(${jsArg(idx)})">Remove this serving</button>` : '';
+    const timeValue = this.servingTime(idx);
+    const timeMin = this.formData.start_time || '';
+    const timeMax = this.formData.end_time || '';
+    const servingTitle = idx === 0 ? 'Serving 1 (main)' : `Serving ${idx + 1}`;
 
     return `
-      ${this.stepHead(2, 'Pantry & refreshment services', 'Choose quantities for beverages, table refreshments and snacks from the master catalogue.')}
+      ${this.stepHead(2, 'Pantry & refreshment services', 'Choose quantities for beverages, table refreshments and snacks from the master catalogue. Beverages can be served more than once: add a serving for each time.')}
+
+      <!-- Beverage servings: one tab per serving, with the time it is served -->
+      <div class="serving-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px;">
+        <div class="um-tabs" id="confServingTabs" role="tablist" aria-label="Beverage servings">${tabsHtml}</div>
+        ${addHtml}
+      </div>
+      <div class="form-group" style="max-width: 320px; margin-bottom: 14px;">
+        <label class="form-label" for="confServeTime">${esc(servingTitle)}: time of serving <span class="required">*</span></label>
+        <input type="time" class="form-input" id="confServeTime" value="${esc(timeValue)}" min="${esc(timeMin)}" max="${esc(timeMax)}"
+               data-onchange="ConferenceComponent.setServingTime(this.value)">
+        <span class="form-help">When these beverages are served (meeting: ${esc(timeMin || '--')} to ${esc(timeMax || '--')})</span>
+      </div>
+      ${removeHtml}
 
       <!-- Real-Time Beverage Quota Meter -->
       <div id="confBeverageQuotaCard" class="quota-card">
@@ -1462,7 +1701,7 @@ const ConferenceComponent = {
           <div>
             <span class="quota-title">Beverage quota</span>
             <span class="quota-note">
-              All beverages combined cannot exceed the total attendees (<span id="confQuotaTotal">${esc(totalAtt)}</span>). Snacks are not limited.
+              All beverages in this serving combined cannot exceed the total attendees (<span id="confQuotaTotal">${esc(totalAtt)}</span>). Snacks are not limited.
             </span>
           </div>
           <div style="text-align: right;">
@@ -1481,12 +1720,12 @@ const ConferenceComponent = {
       <!-- A. Beverages Grid -->
       <div class="pantry-section">
         <div class="pantry-section-head">
-          <span>Hot &amp; cold beverages <em>shared pool, ${esc(totalAtt)} max</em></span>
+          <span>Hot &amp; cold beverages <em>shared pool, ${esc(totalAtt)} max per serving</em></span>
           <span class="pantry-tag is-quota">Counts toward quota</span>
         </div>
         <div class="pantry-grid">
           ${beverages.map(s => {
-            const qty = this.formData.pantry_services[s.item_key] || 0;
+            const qty = servingItems[s.item_key] || 0;
             return `
               <div class="pantry-item-card" style="--i:${esc(beverages.indexOf(s))}">
                 <div class="pantry-item-main">
@@ -1519,6 +1758,24 @@ const ConferenceComponent = {
             const hasCustomers = (this.formData.customer_attendees || 0) > 0;
             const isDisabled = isAlmondCashew && !hasCustomers;
             const qty = isDisabled ? 0 : (this.formData.pantry_services[s.item_key] || 0);
+            // Almond & Cashew in a room with a set number of bowls is added or removed as a whole
+            const fixedBowls = isAlmondCashew && bowls > 0;
+            const nextDelta = qty > 0 ? -1 : 1;
+            const toggleClass = qty > 0 ? 'btn-secondary' : 'btn-primary';
+            const toggleLabel = qty > 0 ? 'Remove' : 'Add ' + bowls + ' bowls';
+            const disabledAttr = isDisabled ? 'disabled' : '';
+            const unitText = fixedBowls ? bowls + ' ' + s.default_unit + ' in ' + roomName + ' (fixed for the room)' : 'Serving: ' + s.default_unit;
+            const controlHtml = fixedBowls
+              ? `<div class="quantity-control" style="gap: 8px;">
+                   <span class="nav-badge badge-neutral" style="font-size: 0.74rem;">${esc(qty)} ${esc(s.default_unit)}</span>
+                   <button type="button" class="btn btn-sm ${esc(toggleClass)}" ${esc(disabledAttr)} data-onclick="ConferenceComponent.changeStep2Qty(${jsArg(s.item_key)}, ${esc(nextDelta)})">${esc(toggleLabel)}</button>
+                   <input type="hidden" id="conf_qty_${esc(s.item_key)}" value="${esc(qty)}">
+                 </div>`
+              : `<div class="quantity-control">
+                   <button class="qty-btn" ${isDisabled ? 'disabled style="cursor:not-allowed; opacity:0.4;"' : ''} data-onclick="ConferenceComponent.changeStep2Qty(${jsArg(s.item_key)}, -1)">&minus;</button>
+                   <input type="text" class="qty-input" id="conf_qty_${esc(s.item_key)}" value="${esc(qty)}" readonly ${isDisabled ? 'style="color:#94A3B8;"' : ''}>
+                   <button class="qty-btn" ${isDisabled ? 'disabled style="cursor:not-allowed; opacity:0.4;"' : ''} data-onclick="ConferenceComponent.changeStep2Qty(${jsArg(s.item_key)}, 1)">&plus;</button>
+                 </div>`;
 
             return `
               <div class="pantry-item-card${isDisabled ? ' is-disabled' : ''}" style="--i:${esc(snacks.indexOf(s))}">
@@ -1530,16 +1787,12 @@ const ConferenceComponent = {
                       ${isAlmondCashew ? (hasCustomers ? '<span class="nav-badge" style="background:#ECFDF5; color:#065F46; font-size:0.68rem; padding:2px 6px;">Customer Guests</span>' : '<span class="nav-badge" style="background:#FEF2F2; color:#991B1B; font-size:0.68rem; padding:2px 6px;">Customer Only</span>') : ''}
                     </div>
                     <div style="font-size: 0.76rem; color: var(--text-muted);">
-                      Serving: ${esc(s.default_unit)}
+                      ${esc(unitText)}
                       ${isDisabled ? '<span style="color: #DC2626; display: block; font-weight: 500; font-size: 0.72rem;">(Enter Customer Guests in Step 1 to activate)</span>' : ''}
                     </div>
                   </div>
                 </div>
-                <div class="quantity-control">
-                  <button class="qty-btn" ${isDisabled ? 'disabled style="cursor:not-allowed; opacity:0.4;"' : ''} data-onclick="ConferenceComponent.changeStep2Qty(${jsArg(s.item_key)}, -1)">&minus;</button>
-                  <input type="text" class="qty-input" id="conf_qty_${esc(s.item_key)}" value="${esc(qty)}" readonly ${isDisabled ? 'style="color:#94A3B8;"' : ''}>
-                  <button class="qty-btn" ${isDisabled ? 'disabled style="cursor:not-allowed; opacity:0.4;"' : ''} data-onclick="ConferenceComponent.changeStep2Qty(${jsArg(s.item_key)}, 1)">&plus;</button>
-                </div>
+                ${controlHtml}
               </div>
             `;
           }).join('')}
@@ -1853,7 +2106,7 @@ const ConferenceComponent = {
    * ========================================================================= */
   renderStep4() {
     const add = this.formData.additional_requirements;
-    const visitorCount = this.formData.visitor_attendees || 0;
+    const visitorCount = (this.formData.visitor_attendees || 0) + (this.formData.other_attendees || 0);
     const foreignCount = this.formData.foreign_national_attendees || 0;
     const maxHelmets = visitorCount + foreignCount;
     const hasForeignNationals = foreignCount > 0;
@@ -1917,7 +2170,7 @@ const ConferenceComponent = {
           <input type="number" min="0" max="${esc(maxHelmets)}" class="form-input" id="confHelmets" 
                  value="${add.helmet_count !== undefined ? esc(Math.min(add.helmet_count, maxHelmets)) : esc(maxHelmets)}"
                  data-oninput="ConferenceComponent.validateHelmetsInput(this)">
-          <span class="form-help">Safety helmets for non-internal guests (Max allowed: <strong>${esc(maxHelmets)}</strong> [${esc(visitorCount)} Visitors + ${esc(foreignCount)} Foreign Nationals])</span>
+          <span class="form-help">Safety helmets for non-internal guests (Max allowed: <strong>${esc(maxHelmets)}</strong> [${esc(visitorCount)} Visitors / other guests + ${esc(foreignCount)} Foreign Nationals])</span>
         </div>
 
         <!-- Shop Floor Round Multi-Select -->
@@ -2030,7 +2283,7 @@ const ConferenceComponent = {
   },
 
   validateHelmetsInput(input) {
-    const visitorCount = this.formData.visitor_attendees || 0;
+    const visitorCount = (this.formData.visitor_attendees || 0) + (this.formData.other_attendees || 0);
     const foreignCount = this.formData.foreign_national_attendees || 0;
     const maxHelmets = visitorCount + foreignCount;
     let val = parseInt(input.value || 0);
@@ -2041,7 +2294,7 @@ const ConferenceComponent = {
     } else if (val > maxHelmets) {
       val = maxHelmets;
       input.value = maxHelmets;
-      State.showToast(`Safety helmets count cannot exceed ${maxHelmets} (sum of ${visitorCount} Visitors + ${foreignCount} Foreign Nationals).`, 'warning');
+      State.showToast(`Safety helmets count cannot exceed ${maxHelmets} (sum of ${visitorCount} Visitors / other guests + ${foreignCount} Foreign Nationals).`, 'warning');
     }
     this.formData.additional_requirements.helmet_count = val;
   },
@@ -2123,7 +2376,7 @@ const ConferenceComponent = {
             <button class="btn btn-outline btn-sm" data-onclick="ConferenceComponent.goToStep(1)">Edit</button>
           </div>
           <div class="detail-grid">
-            <div class="detail-item"><span class="detail-label">Total Attendees</span><span class="detail-value">${esc(f.total_attendees)} (L&T Team: ${esc(f.internal_attendees)}, Customer: ${esc(f.customer_attendees || 0)}, Visitors: ${esc(f.visitor_attendees)}, Foreign: ${esc(f.foreign_national_attendees)})</span></div>
+            <div class="detail-item"><span class="detail-label">Total Attendees</span><span class="detail-value">${esc(f.total_attendees)} (L&T Team: ${esc(f.internal_attendees)}, Customer: ${esc(f.customer_attendees || 0)}, Visitors: ${esc(f.visitor_attendees)}, Other than customers: ${esc(f.other_attendees || 0)}, Foreign: ${esc(f.foreign_national_attendees)})</span></div>
             <div class="detail-item"><span class="detail-label">Name Tallies with Designation</span><span class="detail-value" style="white-space: pre-line; font-size: 0.8rem;">${esc(f.name_tallies || 'None provided')}</span></div>
           </div>
         </div>
@@ -2140,8 +2393,15 @@ const ConferenceComponent = {
               (this.pantryCatalog || []).forEach(item => {
                 const qty = f.pantry_services?.[item.item_key] || 0;
                 if (qty > 0) {
-                  items.push(`${esc(qty)}x ${esc(item.display_name)}`);
+                  const at = item.is_beverage && this.servingTime(0) ? ' @ ' + this.servingTime(0) : '';
+                  items.push(`${esc(qty)}x ${esc(item.display_name)}${esc(at)}`);
                 }
+              });
+              (f.extra_servings || []).forEach((extra, n) => {
+                (this.pantryCatalog || []).forEach(item => {
+                  const qty = extra.items?.[item.item_key] || 0;
+                  if (qty > 0) items.push(`Serving ${esc(n + 2)} @ ${esc(extra.time)}: ${esc(qty)}\u00d7 ${esc(item.display_name)}`);
+                });
               });
               if (f.other_service_description) items.push(`Other: ${esc(f.other_service_description)}`);
               const list = items.length > 0 ? items : f.services;
@@ -2355,8 +2615,9 @@ const ConferenceComponent = {
       this.formData.internal_attendees = parseInt(document.getElementById('confInternalAtt')?.value || 0);
       this.formData.customer_attendees = parseInt(document.getElementById('confCustomerAtt')?.value || 0);
       this.formData.visitor_attendees = parseInt(document.getElementById('confVisitorAtt')?.value || 0);
+      this.formData.other_attendees = parseInt(document.getElementById('confOtherAtt')?.value || 0);
       this.formData.foreign_national_attendees = parseInt(document.getElementById('confForeignAtt')?.value || 0);
-      this.formData.total_attendees = this.formData.internal_attendees + this.formData.customer_attendees + this.formData.visitor_attendees + this.formData.foreign_national_attendees;
+      this.formData.total_attendees = this.formData.internal_attendees + this.formData.customer_attendees + this.formData.visitor_attendees + this.formData.other_attendees + this.formData.foreign_national_attendees;
       this.formData.name_tallies = document.getElementById('confNameTallies')?.value || '';
     } else if (this.currentStep === 2) {
       // Pantry quantities updated in place via changeStep2Qty
@@ -2366,7 +2627,7 @@ const ConferenceComponent = {
       const add = this.formData.additional_requirements;
       add.photographer_type = document.getElementById('confPhotographer')?.value || 'NOT_REQUIRED';
       
-      const visitorCount = this.formData.visitor_attendees || 0;
+      const visitorCount = (this.formData.visitor_attendees || 0) + (this.formData.other_attendees || 0);
       const foreignCount = this.formData.foreign_national_attendees || 0;
       const maxHelmets = visitorCount + foreignCount;
       const rawHelmets = parseInt(document.getElementById('confHelmets')?.value || 0);
@@ -2429,12 +2690,33 @@ const ConferenceComponent = {
 
       // Check occupancy recommendation (both Over-Occupancy and Under-Occupancy) on Step 1 Next
       const rec = this.getOccupancyRecommendation(this.formData.total_attendees, this.formData.conference_room_id);
-      if (rec && !this._occupancyAcknowledged) {
+      if (rec && !this.isOccupancyAcknowledged()) {
         this.showOccupancySuggestionModal(rec, true);
         return false;
       }
-      this._occupancyAcknowledged = false;
     } else if (this.currentStep === 2) {
+      // every beverage serving needs a time, and an extra serving with nothing in it is a mistake
+      const mainTime = this.servingTime(0);
+      if (this.getConferenceBeverageSum(0) > 0 && !mainTime) {
+        State.showToast('Please enter the time of serving for the beverages (Serving 1).', 'error');
+        this.activeServing = 0;
+        this.render();
+        return false;
+      }
+      for (let n = 1; n < this.servingCount(); n++) {
+        if (this.getConferenceBeverageSum(n) === 0) {
+          State.showToast(`Serving ${n + 1} has no beverages. Add some, or remove that serving.`, 'error');
+          this.activeServing = n;
+          this.render();
+          return false;
+        }
+        if (!this.servingTime(n)) {
+          State.showToast(`Please enter the time of serving for Serving ${n + 1}.`, 'error');
+          this.activeServing = n;
+          this.render();
+          return false;
+        }
+      }
       if (this.formData.services.includes('OTHERS') && !this.formData.other_service_description?.trim()) {
         State.showToast('Please specify the "Other" service details.', 'error');
         return false;
@@ -2468,7 +2750,7 @@ const ConferenceComponent = {
       }
     } else if (this.currentStep === 4) {
       const add = this.formData.additional_requirements;
-      const visitorCount = this.formData.visitor_attendees || 0;
+      const visitorCount = (this.formData.visitor_attendees || 0) + (this.formData.other_attendees || 0);
       const foreignCount = this.formData.foreign_national_attendees || 0;
       const maxHelmets = visitorCount + foreignCount;
 
@@ -2538,12 +2820,24 @@ const ConferenceComponent = {
       });
     }
 
+    // Almond & Cashew follows the room; beverages carry their serving number and time
+    this.syncCashewToRoom();
     const servicesList = [];
     (this.pantryCatalog || []).forEach(item => {
       const qty = this.formData.pantry_services?.[item.item_key] || 0;
       if (qty > 0) {
-        servicesList.push({ service_type: item.item_key, quantity: qty });
+        servicesList.push(item.is_beverage
+          ? { service_type: item.item_key, quantity: qty, serving_no: 1, serve_time: this.servingTime(0) }
+          : { service_type: item.item_key, quantity: qty });
       }
+    });
+    (this.formData.extra_servings || []).forEach((extra, n) => {
+      (this.pantryCatalog || []).forEach(item => {
+        const qty = extra.items?.[item.item_key] || 0;
+        if (item.is_beverage && qty > 0) {
+          servicesList.push({ service_type: item.item_key, quantity: qty, serving_no: n + 2, serve_time: extra.time });
+        }
+      });
     });
 
     const payload = {
@@ -2559,6 +2853,7 @@ const ConferenceComponent = {
       internal_attendees: this.formData.internal_attendees,
       customer_attendees: this.formData.customer_attendees,
       visitor_attendees: this.formData.visitor_attendees,
+      other_attendees: this.formData.other_attendees || 0,
       foreign_national_attendees: this.formData.foreign_national_attendees,
       total_attendees: this.formData.total_attendees,
       name_tallies: this.formData.name_tallies,
@@ -2606,6 +2901,7 @@ const ConferenceComponent = {
     const internalInput = document.getElementById('confInternalAtt');
     const customerInput = document.getElementById('confCustomerAtt');
     const visitorInput = document.getElementById('confVisitorAtt');
+    const otherInput = document.getElementById('confOtherAtt');
     const foreignInput = document.getElementById('confForeignAtt');
     const totalInput = document.getElementById('confTotalAtt');
 
@@ -2613,15 +2909,16 @@ const ConferenceComponent = {
       const i = parseInt(internalInput?.value || 0);
       const c = parseInt(customerInput?.value || 0);
       const v = parseInt(visitorInput?.value || 0);
+      const o = parseInt(otherInput?.value || 0);
       const f = parseInt(foreignInput?.value || 0);
-      const t = i + c + v + f;
+      const t = i + c + v + o + f;
       if (totalInput) totalInput.value = t;
       this.formData.internal_attendees = i;
       this.formData.customer_attendees = c;
       this.formData.visitor_attendees = v;
+      this.formData.other_attendees = o;
       this.formData.foreign_national_attendees = f;
       this.formData.total_attendees = t;
-      this._occupancyAcknowledged = false;
 
       // Update occupancy banner in real time
       this.updateOccupancyBannerUI();
@@ -2642,23 +2939,18 @@ const ConferenceComponent = {
 
     if (internalInput) {
       internalInput.addEventListener('input', updateAtt);
-      internalInput.addEventListener('change', () => this.checkOccupancy(false));
-      internalInput.addEventListener('blur', () => this.checkOccupancy(false));
     }
     if (customerInput) {
       customerInput.addEventListener('input', updateAtt);
-      customerInput.addEventListener('change', () => this.checkOccupancy(false));
-      customerInput.addEventListener('blur', () => this.checkOccupancy(false));
     }
     if (visitorInput) {
       visitorInput.addEventListener('input', updateAtt);
-      visitorInput.addEventListener('change', () => this.checkOccupancy(false));
-      visitorInput.addEventListener('blur', () => this.checkOccupancy(false));
+    }
+    if (otherInput) {
+      otherInput.addEventListener('input', updateAtt);
     }
     if (foreignInput) {
       foreignInput.addEventListener('input', updateAtt);
-      foreignInput.addEventListener('change', () => this.checkOccupancy(false));
-      foreignInput.addEventListener('blur', () => this.checkOccupancy(false));
     }
 
     // Nav buttons

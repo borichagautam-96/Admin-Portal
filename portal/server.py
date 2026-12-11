@@ -34,10 +34,15 @@ from openpyxl.styles import Alignment, Font
 from portal import db
 from portal import device_forms
 from portal import feedback
+from portal import ratings
+from portal import hub
+from portal import roomfinder
 from portal import ad_auth
 from portal import passwords
 from portal import email_service
 from portal import mailer
+from portal import analytics
+from portal import search as portal_search
 
 DEFAULT_PORT = 8000
 PORT = int(os.environ.get('PORT', DEFAULT_PORT))
@@ -85,6 +90,32 @@ _FAILED_LOCK = threading.Lock()
 
 # Request limits
 MAX_BODY_BYTES = 1024 * 1024        # 1 MB of JSON is far more than any form sends
+
+# File attachments on a request: one raw file per upload (not JSON), kept on disk outside the web root.
+MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
+MAX_ATTACHMENTS_PER_REQUEST = 20
+STATIONERY_LEAD_DAYS = 10                                   # stationery is needed by: the day the request is raised + this many days
+ATTACHMENT_LOCKED_STATUSES = ('COMPLETED', 'REJECTED', 'CANCELLED')     # only an admin removes files from a finished request
+# Stationery: the stages each administrator step may start from, and how to word a refusal
+_STN_PRE_ISSUE = ('SUBMITTED', 'UNDER_REVIEW')
+STATIONERY_ACTION_STAGES = {
+    'APPROVE': _STN_PRE_ISSUE,
+    'PARTIAL_APPROVE': _STN_PRE_ISSUE,
+    'ISSUE': ('APPROVED', 'PARTIALLY_APPROVED', 'PARTIALLY_ISSUED'),
+    'PARTIAL_ISSUE': ('APPROVED', 'PARTIALLY_APPROVED', 'PARTIALLY_ISSUED'),
+    'COMPLETE': ('ISSUED', 'PARTIALLY_ISSUED'),
+    'REJECT': _STN_PRE_ISSUE + ('APPROVED', 'PARTIALLY_APPROVED'),
+}
+STATIONERY_ACTION_VERB = {'APPROVE': 'approved', 'PARTIAL_APPROVE': 'approved', 'ISSUE': 'issued', 'PARTIAL_ISSUE': 'issued',
+                          'COMPLETE': 'completed', 'REJECT': 'rejected'}
+ATTACHMENT_TYPES = {
+    '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+    '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xls': 'application/vnd.ms-excel', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.ppt': 'application/vnd.ms-powerpoint', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    '.csv': 'text/csv', '.txt': 'text/plain',
+}
+ATTACHMENT_TYPES_TEXT = 'PDF, PNG/JPG images, Word, Excel, PowerPoint, CSV and text files'
 MAX_STRING_LEN = 20000
 MAX_JSON_DEPTH = 8
 MAX_LIST_ITEMS = 500
@@ -161,7 +192,7 @@ _NUMERIC_KEY = re.compile(r'(qty|quantity|count|attendees|capacity|rate|amount|p
 # The screens limit these fields; the server must too, because requests can be sent without the screens.
 BUSINESS_MAX = {
     'quantity': 9999, 'qty': 9999,
-    'internal_attendees': 2000, 'customer_attendees': 2000, 'visitor_attendees': 2000,
+    'internal_attendees': 2000, 'customer_attendees': 2000, 'visitor_attendees': 2000, 'other_attendees': 2000,
     'foreign_national_attendees': 2000, 'total_attendees': 2000, 'attendee_count': 2000,
     'table_count': 50, 'chair_count': 200, 'garland_count': 50, 'coconut_count': 50, 'sweets_count': 500,
     'tea_count': 200, 'coffee_count': 200, 'buttermilk_count': 200, 'biscuits_count': 200,
@@ -215,10 +246,47 @@ def pantry_beverage_keys(cursor):
     return keys
 
 
+MAX_SERVINGS = 4                                         # beverage servings in one booking (the main one + 3 more)
+SERVE_TIME_RE = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
+CASHEW_WORDS = ('ALMOND', 'CASHEW', 'DRY_FRUIT')
+PANTRY_OPEN, PANTRY_CLOSE = '08:30', '17:30'              # pantry service hours
+
+
+def pantry_hours_error(start_time, end_time, tea_time=None):
+    """Why a pantry request's times fall outside service hours (08:30-17:30), or None when they are fine."""
+    def clean(value):
+        value = str(value or '').strip()
+        if len(value) == 4 and value[1] == ':':           # 8:30 -> 08:30
+            value = '0' + value
+        return value[:5]
+    start, end, tea = clean(start_time), clean(end_time), clean(tea_time)
+    for label, value in (('Time From', start), ('Time To', end)):
+        if not SERVE_TIME_RE.match(value):
+            return f"{label} is not a valid time (use HH:MM)."
+    if start < PANTRY_OPEN or end > PANTRY_CLOSE:
+        return "Pantry service is available only between 8:30 AM and 5:30 PM."
+    if tea:
+        if not SERVE_TIME_RE.match(tea):
+            return "Time of Tea / Beverage Serving is not a valid time (use HH:MM)."
+        if tea < PANTRY_OPEN or tea > PANTRY_CLOSE:
+            return "Tea / beverage serving must be between 8:30 AM and 5:30 PM."
+    return None
+
+
+def _serving_number(item):
+    try:
+        number = int(item.get('serving_no') or 1)
+    except (TypeError, ValueError):
+        raise BadRequest("Invalid serving number.")
+    if not 1 <= number <= MAX_SERVINGS:
+        raise BadRequest(f"A booking can have at most {MAX_SERVINGS} beverage servings.")
+    return number
+
+
 def enforce_beverage_quota(cursor, items, total_attendees):
-    """All beverages combined cannot exceed the number of attendees (snacks are not limited)."""
+    """In each serving, all beverages combined cannot exceed the number of attendees (snacks are not limited)."""
     beverage_keys = pantry_beverage_keys(cursor)
-    total = 0
+    totals = {}
     for item in items or []:
         if not isinstance(item, dict):
             continue
@@ -227,14 +295,209 @@ def enforce_beverage_quota(cursor, items, total_attendees):
         if qty < 0:
             raise BadRequest("Quantities cannot be negative.")
         if stype in beverage_keys and not any(w in stype for w in PANTRY_SNACK_WORDS):
-            total += qty
-    if total > total_attendees:
-        raise BadRequest(f"Total summation of all beverages ({total}) cannot exceed total attendees count ({total_attendees}).")
+            number = _serving_number(item)
+            totals[number] = totals.get(number, 0) + qty
+    for number, total in sorted(totals.items()):
+        if total > total_attendees:
+            where = f" in serving {number}" if len(totals) > 1 else ""
+            raise BadRequest(f"Total summation of all beverages{where} ({total}) cannot exceed total attendees count ({total_attendees}).")
+
+
+def room_cashew_bowls(cursor, room_id):
+    """How many bowls of Almond & Cashew that room carries (0 = not set for the room)."""
+    if not room_id:
+        return 0
+    row = cursor.execute("SELECT cashew_bowls FROM conference_rooms WHERE id = ?", (room_id,)).fetchone()
+    return int(row['cashew_bowls'] or 0) if row else 0
+
+
+def prepare_conference_services(cursor, services, room_id, customer_att, default_time):
+    """The rows to store for a booking's services: (service_type, quantity, other_description, serving_no, serve_time).
+
+    * Almond & Cashew goes to customers only, and the number of bowls is fixed by the room, not typed by the person booking.
+    * Beverages belong to a serving (1 = the main one, up to MAX_SERVINGS) and carry the time they are served.
+    * Snacks and other items are not tied to a serving."""
+    beverage_keys = pantry_beverage_keys(cursor)
+    bowls = room_cashew_bowls(cursor, room_id)
+    rows, cashew_done = [], False
+    for item in services or []:
+        if not isinstance(item, dict):
+            item = {'service_type': item, 'quantity': 1}
+        stype = item.get('service_type')
+        if not stype:
+            continue
+        key = str(stype).upper()
+        qty = int(item.get('quantity', 1) or 0)
+        desc = item.get('other_description')
+        if any(w in key for w in CASHEW_WORDS):
+            if customer_att <= 0 or qty <= 0 or cashew_done:
+                continue
+            cashew_done = True
+            rows.append((stype, bowls if bowls > 0 else qty, desc, 1, None))
+            continue
+        number, serve_time = 1, None
+        if key in beverage_keys and not any(w in key for w in PANTRY_SNACK_WORDS):
+            if qty <= 0:
+                continue
+            number = _serving_number(item)
+            serve_time = str(item.get('serve_time') or '').strip()
+            if not serve_time:
+                if number > 1:
+                    raise BadRequest(f"Please enter the time for beverage serving {number}.")
+                serve_time = default_time or ''
+            if serve_time and not SERVE_TIME_RE.match(serve_time):
+                raise BadRequest(f"The serving time '{serve_time[:20]}' is not a valid time (use HH:MM).")
+        rows.append((stype, qty, desc, number, serve_time or None))
+    return rows
+
+
+def notify_shop_round(conn, request_id, requester, info, attendees, add_req):
+    """Tell the shop round team (To / Cc are set under Settings) that a booking asks for a shop round.
+    A mail problem must never fail the booking."""
+    try:
+        room_row = conn.execute("SELECT * FROM conference_rooms WHERE id = ?", (info.get('room_id'),)).fetchone()
+        room = dict(room_row) if room_row else {'room_name': info.get('location', '')}
+        data = dict(info, id=request_id)
+        email_service.send_shop_round_email(conn, data, room, requester, info['shops'], attendees, add_req)
+    except Exception as err:
+        print(f"Error dispatching Shop Round email: {err}")
+
+
+def shop_round_requested(value):
+    return str(value or '').strip().upper() not in ('', 'NONE')
+
+
+# ----------------------------------------------------------------------------------------------
+# IT support mail: every request that needs the IT team (sound system / PA audio) is mailed to the IT
+# addresses (Master Data > IT email; by default G. Uday Kiran and the Talegaon IT helpdesk).
+# Where IT is needed: Conference Room "IT Sound System & PA Audio" and Flag Off "PA System Required".
+# ----------------------------------------------------------------------------------------------
+IT_LIVE_STATUSES_EXCLUDED = ('DRAFT', 'CANCELLED', 'REJECTED')
+
+
+def it_support_details(conn, request_id):
+    """What the IT team has to set up for a request, read from the database; None for requests IT never handles."""
+    req = conn.execute("""
+        SELECT r.*, u.name AS requester_name, u.employee_id AS requester_emp, u.email AS requester_email,
+               d.department_name AS requester_dept
+        FROM requests r LEFT JOIN users u ON u.id = r.created_by_id
+        LEFT JOIN departments d ON d.id = u.department_id WHERE r.id = ?""", (request_id,)).fetchone()
+    if not req:
+        return None
+    req = dict(req)
+    if req['request_type'] == 'CONFERENCE_ROOM':
+        row = conn.execute("""
+            SELECT cb.total_attendees, car.it_sound_system_required AS it_sound, cr.room_name, cr.location AS room_location,
+                   cr.capacity AS room_capacity
+            FROM conference_bookings cb
+            LEFT JOIN conference_additional_requirements car ON car.conference_booking_id = cb.id
+            LEFT JOIN conference_rooms cr ON cr.id = cb.conference_room_id
+            WHERE cb.request_id = ?""", (request_id,)).fetchone()
+        if not row:
+            return None
+        needed = row['it_sound'] in (1, '1', True)
+        event, attendees = 'CONFERENCE', row['total_attendees']
+        place = {'room_name': row['room_name'] or req.get('location') or 'Conference Room',
+                 'room_location': row['room_location'] or req.get('location') or '-', 'room_capacity': row['room_capacity'] or '-'}
+        equipment = ['PA sound system, microphones, amplifier and speakers']
+    elif req['request_type'] == 'FLAG_OFF':
+        row = conn.execute("""
+            SELECT f.attendee_count, its.pa_system_required, its.laptop_count, its.speaker_count, its.microphone_count,
+                   its.other_equipment
+            FROM flag_off_requests f LEFT JOIN flag_off_it_support its ON its.flag_off_request_id = f.id
+            WHERE f.request_id = ?""", (request_id,)).fetchone()
+        if not row:
+            return None
+        needed = row['pa_system_required'] in (1, '1', True)
+        event, attendees = 'FLAG_OFF', row['attendee_count']
+        place = {'room_name': req.get('location') or 'Flag-off venue', 'room_location': req.get('location') or '-',
+                 'room_capacity': '-'}
+        equipment = ['PA sound system and podium']
+        for count, label in ((row['speaker_count'], 'speaker'), (row['microphone_count'], 'microphone'),
+                             (row['laptop_count'], 'laptop')):
+            if count and int(count) > 0:
+                equipment.append('%d %s%s' % (int(count), label, '' if int(count) == 1 else 's'))
+        other = str(row['other_equipment'] or '').strip()
+        if other and other.upper() not in ('NONE', 'PA SOUND SYSTEM', 'PA SOUND SYSTEM & PODIUM'):
+            equipment.append(other)
+    else:
+        return None
+    return {
+        'needed': needed, 'event': event, 'status': req['status'], 'equipment': equipment, 'place': place,
+        'req': {'id': req['id'], 'request_number': req['request_number'], 'meeting_title': req['meeting_title'],
+                'request_date': req['request_date'], 'start_time': req['start_time'], 'end_time': req['end_time'],
+                'project_code': req['project_code'], 'priority': req['priority'], 'total_attendees': attendees or 0},
+        'requester': {'name': req['requester_name'] or '', 'employee_id': req['requester_emp'] or '',
+                      'department_name': req['requester_dept'] or '', 'email': req['requester_email'] or ''},
+    }
+
+
+def _it_live(details):
+    return bool(details and details['needed'] and details['status'] not in IT_LIVE_STATUSES_EXCLUDED)
+
+
+def _it_key(details):
+    """What the IT team works from: when, where and what. A change in any of these is worth a new mail."""
+    r = details['req']
+    return (r['request_date'], r['start_time'], r['end_time'], details['place']['room_name'], tuple(details['equipment']))
+
+
+def notify_it_support(conn, request_id, change='NEW', details=None):
+    """Mail the IT team about one request. A mail problem must never fail the request."""
+    try:
+        details = details or it_support_details(conn, request_id)
+        if not details:
+            return None
+        return email_service.send_it_sound_system_email(conn, details['req'], details['place'], details['requester'], None,
+                                                        change=change, event=details['event'],
+                                                        equipment=details['equipment'])
+    except Exception as err:
+        print(f"Error dispatching IT support email: {err}")
+        return None
+
+
+def notify_it_after_change(conn, request_id, before):
+    """After a request was edited: tell IT it is new to them, changed, or no longer needed (nothing when nothing changed for IT)."""
+    after = it_support_details(conn, request_id)
+    was, now = _it_live(before), _it_live(after)
+    if now and not was:
+        notify_it_support(conn, request_id, 'NEW', after)
+    elif was and not now:
+        notify_it_support(conn, request_id, 'CANCELLED', before)
+    elif was and now and _it_key(before) != _it_key(after):
+        notify_it_support(conn, request_id, 'UPDATED', after)
 
 
 def clean_header_text(text, limit=200):
     """Single-line text safe to use in email headers / filenames."""
     return re.sub(r'[\r\n\x00-\x1f\x7f]+', ' ', str(text or '')).strip()[:limit]
+
+
+def attachments_dir():
+    """Where uploaded files live: next to the database (not under static/), or ATTACHMENTS_DIR when set."""
+    configured = _app_path(os.environ.get('ATTACHMENTS_DIR', ''))
+    return configured or os.path.join(os.path.dirname(os.path.abspath(db.DB_FILE)), 'attachments')
+
+
+def human_size(num_bytes):
+    if num_bytes >= 1024 * 1024:
+        return f"{num_bytes / (1024 * 1024):.1f} MB"
+    return f"{max(1, round(num_bytes / 1024))} KB"
+
+
+def attachment_content_ok(ext, data):
+    """The bytes must look like what the extension claims (a renamed program is not a PDF)."""
+    if ext == '.pdf':
+        return b'%PDF-' in data[:1024]
+    if ext == '.png':
+        return data.startswith(b'\x89PNG\r\n\x1a\n')
+    if ext in ('.jpg', '.jpeg'):
+        return data.startswith(b'\xff\xd8\xff')
+    if ext in ('.docx', '.xlsx', '.pptx'):
+        return data.startswith(b'PK\x03\x04')
+    if ext in ('.doc', '.xls', '.ppt'):
+        return data.startswith(b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1')
+    return b'\x00' not in data           # .txt / .csv: plain text has no NUL bytes
 
 
 EMAIL_RE = re.compile(r'^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$')
@@ -297,15 +560,34 @@ def log_audit(conn, user_id, request_id, action, old_val, new_val, remarks, ip=N
           str(new_val) if new_val is not None else None, remarks, ip))
     conn.commit()
 
-def create_notification(conn, user_id, request_id, notif_type, title, message, mail=None):
-    """In-app notification, plus the formal e-mail. `mail` carries extra letter details (approver, reason ...)."""
+def create_notification(conn, user_id, request_id, notif_type, title, message, mail=None, email=True):
+    """In-app notification, plus the formal e-mail (unless email=False). `mail` carries extra letter details (approver, reason ...)."""
     cursor = conn.cursor()
     cursor.execute("""
     INSERT INTO notifications (user_id, request_id, notification_type, title, message, is_read)
     VALUES (?, ?, ?, ?, ?, 0)
     """, (user_id, request_id, notif_type, title, message))
-    mailer.queue_mail(conn, user_id, notif_type, request_id, title, message, detail=mail)
+    if email:
+        mailer.queue_mail(conn, user_id, notif_type, request_id, title, message, detail=mail)
     conn.commit()
+
+
+ADMIN_ALERT_USER_ID = 6      # the Admin Manager who sees these alerts in the bell
+
+
+def notify_admin_team(conn, request_id, notif_type, title, message, mail=None, requester_id=None):
+    """An alert for the Admin team: the bell notification as before, and ONE letter with the Admin To list in To and
+    the Admin Cc list in Cc (Master Data > IT email). The person who raised the request (`requester_id`) is copied.
+    When no To address is set the Admin Manager is mailed personally, as before.
+    Returns True when the team letter was queued, so the requester needs no separate acknowledgement."""
+    team = email_service.get_admin_recipients(conn)
+    sent = False
+    if team['enabled'] and team['to']:
+        requester = mailer.user_address(conn, requester_id) if requester_id else None
+        cc = ([requester] if requester else []) + team['cc']
+        sent = mailer.queue_team_mail(conn, team['to'], cc, notif_type, request_id, title, message, detail=mail)
+    create_notification(conn, ADMIN_ALERT_USER_ID, request_id, notif_type, title, message, mail=mail, email=not sent)
+    return sent
 
 def generate_request_number(conn, req_type):
     cursor = conn.cursor()
@@ -382,6 +664,102 @@ def parse_tallies_text(tallies_text):
                 entries.append((curr, ''))
                 i += 1
     return entries
+
+def with_required_by(row):
+    """A requirement is needed LEAD days after it was raised. Older rows that never stored the date get it worked out here."""
+    if not row.get('required_by_date') and row.get('request_date'):
+        try:
+            row['required_by_date'] = (date.fromisoformat(row['request_date'][:10]) + timedelta(days=STATIONERY_LEAD_DAYS)).isoformat()
+        except ValueError:
+            pass
+    return row
+
+
+def stationery_export_rows(conn, status_filter='', search=''):
+    """Every submitted requirement with its items, one row per item, honouring the status and search shown on the screen."""
+    sql = """
+    SELECT sr.requirement_no, sr.request_date, sr.required_by_date, sr.status, sr.project_debit_code, sr.delivery_location,
+           sr.remarks, sr.admin_remarks, u.name AS requested_by, u.employee_id, d.department_name,
+           sri.item_code_snapshot, sri.item_name_snapshot, sri.uom_snapshot, sri.rate_per_uom_snapshot,
+           sri.requested_qty, sri.approved_qty, sri.issued_qty, sri.amount
+    FROM stationery_requirements sr
+    LEFT JOIN users u ON u.id = sr.created_by_id
+    LEFT JOIN departments d ON d.id = sr.department_id
+    LEFT JOIN stationery_requirement_items sri ON sri.requirement_id = sr.id
+    WHERE sr.status != 'DRAFT'"""
+    params = []
+    if status_filter and status_filter != 'ALL':
+        if status_filter == 'PENDING_APPROVAL':
+            sql += " AND sr.status IN ('SUBMITTED', 'UNDER_REVIEW')"
+        elif status_filter == 'PENDING_ISSUE':
+            sql += " AND sr.status IN ('APPROVED', 'PARTIALLY_APPROVED')"
+        else:
+            sql += " AND sr.status = ?"
+            params.append(status_filter)
+    if search:
+        like = f"%{search}%"
+        sql += " AND (sr.requirement_no LIKE ? OR sr.project_debit_code LIKE ? OR sr.delivery_location LIKE ? OR u.name LIKE ? OR u.employee_id LIKE ?)"
+        params += [like] * 5
+    sql += " ORDER BY sr.id DESC, sri.id ASC LIMIT 20000"
+    return [with_required_by(dict(r)) for r in conn.execute(sql, params).fetchall()]
+
+
+def generate_stationery_excel(rows):
+    """The stationery requirements as a workbook: a detailed sheet (one row per item) and a one-row-per-requirement summary."""
+    def put(ws, row, col, value, bold=False):
+        cell = ws.cell(row=row, column=col)
+        cell.value = value
+        if isinstance(value, str):
+            cell.data_type = 's'          # text that starts with = + - @ stays text (no formula injection)
+        if bold:
+            cell.font = Font(bold=True)
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Items'
+    headers = ['Requirement No', 'Request Date', 'Required By', 'Status', 'Requested By', 'PS No', 'Department',
+               'Project / Debit Code', 'Delivery Location', 'Item Code', 'Item', 'UOM', 'Rate (Rs.)',
+               'Requested Qty', 'Approved Qty', 'Issued Qty', 'Amount (Rs.)', 'Remarks', 'Admin Remarks']
+    for c, h in enumerate(headers, 1):
+        put(ws, 1, c, h, bold=True)
+    for r, row in enumerate(rows, 2):
+        for c, value in enumerate([row['requirement_no'], row['request_date'], row['required_by_date'], (row['status'] or '').replace('_', ' '),
+                                   row['requested_by'], row['employee_id'], row['department_name'], row['project_debit_code'],
+                                   row['delivery_location'], row['item_code_snapshot'], row['item_name_snapshot'], row['uom_snapshot'],
+                                   row['rate_per_uom_snapshot'], row['requested_qty'], row['approved_qty'], row['issued_qty'],
+                                   row['amount'], row['remarks'], row['admin_remarks']], 1):
+            put(ws, r, c, value)
+    for c, h in enumerate(headers, 1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(c)].width = max(12, min(40, len(h) + 4))
+    ws.freeze_panes = 'A2'
+
+    summary = wb.create_sheet('Requirements')
+    s_headers = ['Requirement No', 'Request Date', 'Required By', 'Status', 'Requested By', 'Department', 'Project / Debit Code',
+                 'Items', 'Requested Qty', 'Approved Qty', 'Issued Qty', 'Total Amount (Rs.)']
+    for c, h in enumerate(s_headers, 1):
+        put(summary, 1, c, h, bold=True)
+    grouped = {}
+    for row in rows:
+        g = grouped.setdefault(row['requirement_no'], dict(row, items=0, req=0, appr=0, iss=0, amount_sum=0.0))
+        if row['item_code_snapshot']:
+            g['items'] += 1
+            g['req'] += row['requested_qty'] or 0
+            g['appr'] += row['approved_qty'] or 0
+            g['iss'] += row['issued_qty'] or 0
+            g['amount_sum'] += row['amount'] or 0.0
+    for r, g in enumerate(grouped.values(), 2):
+        for c, value in enumerate([g['requirement_no'], g['request_date'], g['required_by_date'], (g['status'] or '').replace('_', ' '),
+                                   g['requested_by'], g['department_name'], g['project_debit_code'], g['items'], g['req'], g['appr'],
+                                   g['iss'], round(g['amount_sum'], 2)], 1):
+            put(summary, r, c, value)
+    for c, h in enumerate(s_headers, 1):
+        summary.column_dimensions[openpyxl.utils.get_column_letter(c)].width = max(12, min(40, len(h) + 4))
+    summary.freeze_panes = 'A2'
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
 
 def generate_tallies_excel(tallies_text, request_number="CR-2026-000010", request_date="2026-08-20"):
     wb = openpyxl.Workbook()
@@ -911,6 +1289,117 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
             return None
         return dict(row)
 
+    def _delete_attachment(self, conn, user, attachment_id):
+        """DELETE /api/attachments/<id>: the request's owner or an admin removes a file; the stored copy goes with it."""
+        cursor = conn.cursor()
+        cursor.execute("""
+        SELECT a.id, a.request_id, a.file_name, a.stored_name, r.created_by_id, r.status
+        FROM attachments a JOIN requests r ON r.id = a.request_id WHERE a.id = ?
+        """, (attachment_id,))
+        row = cursor.fetchone()
+        if not row or not self._owns_or_admin(user, row['created_by_id']):
+            self.send_error_json("File not found", status=404)
+            return
+        if row['status'] in ATTACHMENT_LOCKED_STATUSES and not self._is_admin(user):
+            self.send_error_json("Files on a finished request can only be removed by an administrator.", status=409)
+            return
+        cursor.execute("DELETE FROM attachments WHERE id = ?", (attachment_id,))
+        conn.commit()
+        if row['stored_name']:
+            try:
+                os.remove(os.path.join(attachments_dir(), os.path.basename(row['stored_name'])))
+            except OSError:
+                pass                                           # already gone: the row was the thing that mattered
+        log_audit(conn, user['id'], row['request_id'], 'DELETE_ATTACHMENT', row['file_name'], None, f"Removed {row['file_name']}")
+        self.send_json({'success': True})
+
+    def _handle_attachment_upload(self, path):
+        """POST /api/requests/<id>/attachments - the raw bytes of ONE file (not JSON); its name travels in X-File-Name."""
+        conn = db.get_db()
+        if not self._guard_write(conn, path):
+            return
+        if not self._require_login(conn, path, self.command):
+            return
+        current_user = get_current_user(conn)
+        saved_path = None
+        try:
+            # Read the whole body BEFORE answering anything: an error sent while the browser is still uploading makes the
+            # connection reset on some systems, and the person would see "network error" instead of the reason.
+            try:
+                length = int(self.headers.get('Content-Length') or 0)
+            except ValueError:
+                length = -1
+            data = b''
+            if 0 < length <= MAX_ATTACHMENT_BYTES:
+                data = self.rfile.read(length)
+            elif MAX_ATTACHMENT_BYTES < length <= MAX_ATTACHMENT_BYTES * 4:
+                remaining = length                              # too big to keep, small enough to read and throw away
+                while remaining > 0:
+                    chunk = self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+
+            target = self._request_for(conn, current_user, path.split('/')[3])
+            if not target:
+                return
+            if length <= 0:
+                self.send_error_json("Choose a file to upload.", status=400)
+                return
+            if length > MAX_ATTACHMENT_BYTES:
+                self.send_error_json(f"That file is too large. The limit is {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB.", status=413)
+                return
+            if 'application/octet-stream' not in (self.headers.get('Content-Type') or '').lower():
+                self.send_error_json("Send the file itself as application/octet-stream.", status=415)
+                return
+            if len(data) != length:
+                self.send_error_json("The upload was cut short. Please try again.", status=400)
+                return
+
+            raw_name = urllib.parse.unquote(self.headers.get('X-File-Name') or '', errors='replace')
+            name = os.path.basename(clean_header_text(raw_name.replace('\\', '/'), 150)).strip().lstrip('.')
+            ext = os.path.splitext(name)[1].lower()
+            if ext not in ATTACHMENT_TYPES:
+                self.send_error_json(f"That file type is not allowed. You can attach: {ATTACHMENT_TYPES_TEXT}.", status=400)
+                return
+
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) AS n FROM attachments WHERE request_id = ?", (target['id'],))
+            if cursor.fetchone()['n'] >= MAX_ATTACHMENTS_PER_REQUEST:
+                self.send_error_json(f"A request can hold at most {MAX_ATTACHMENTS_PER_REQUEST} attachments.", status=400)
+                return
+
+            if not attachment_content_ok(ext, data):
+                self.send_error_json(f"The contents of that file do not look like a {ext} file.", status=400)
+                return
+
+            folder = attachments_dir()
+            os.makedirs(folder, exist_ok=True)
+            stored_name = secrets.token_hex(16) + ext          # the name the person gave is never used on disk
+            saved_path = os.path.join(folder, stored_name)
+            with open(saved_path, 'wb') as fh:
+                fh.write(data)
+
+            size_text = human_size(length)
+            cursor.execute("""
+            INSERT INTO attachments (request_id, file_name, file_size, file_type, uploaded_by_id, stored_name, size_bytes)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (target['id'], name, size_text, ATTACHMENT_TYPES[ext], current_user['id'], stored_name, length))
+            attachment_id = cursor.lastrowid
+            conn.commit()
+            saved_path = None                                  # kept: the row now owns the file
+            log_audit(conn, current_user['id'], target['id'], 'UPLOAD_ATTACHMENT', None, name, f"Uploaded {name} ({size_text})")
+            self.send_json({'success': True, 'attachment_id': attachment_id, 'file_name': name, 'file_size': size_text}, status=201)
+        except Exception as e:
+            self._internal_error(e)
+        finally:
+            if saved_path:                                     # something failed after the file was written
+                try:
+                    os.remove(saved_path)
+                except OSError:
+                    pass
+            conn.close()
+
     def _role_by_id(self, conn, role_id):
         cur = conn.cursor()
         cur.execute("SELECT id, name FROM roles WHERE id = ?", (int(role_id),))
@@ -1052,10 +1541,16 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                 return
             if feedback.handle(self, 'GET', path, query, None, conn, current_user):
                 return
+            if ratings.handle(self, 'GET', path, query, None, conn, current_user):
+                return
+            if hub.handle(self, 'GET', path, query, None, conn, current_user):
+                return
+            if roomfinder.handle(self, 'GET', path, query, None, conn, current_user):
+                return
 
             # 0. Login page configuration (public)
             if path == '/api/auth/config':
-                self.send_json({'mode': ad_auth.auth_mode()})
+                self.send_json({'mode': ad_auth.auth_mode(), 'auto_create_accounts': ad_auth.auto_create_enabled()})
                 return
 
             # 1. Auth & Current User
@@ -1280,7 +1775,7 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
 
                 cursor = conn.cursor()
                 cursor.execute(sql, params)
-                requirements = [dict(r) for r in cursor.fetchall()]
+                requirements = [with_required_by(dict(r)) for r in cursor.fetchall()]
                 self.send_json({'requirements': requirements})
                 return
 
@@ -1327,7 +1822,24 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                 history = [dict(h) for h in cursor.fetchall()]
                 req_dict['history'] = history
 
-                self.send_json({'requirement': req_dict})
+                self.send_json({'requirement': with_required_by(req_dict)})
+                return
+
+            # Download the stationery requirements, one row per item (administrators, from "Manage & Issue Requirements")
+            elif path == '/api/stationery/export':
+                if not self._is_admin(current_user):
+                    self._deny("Admin privileges required.")
+                    return
+                xlsx_bytes = generate_stationery_excel(stationery_export_rows(
+                    conn, query.get('status', [''])[0], query.get('search', [''])[0].strip()))
+                filename = f"Stationery_Requirements_{date.today().isoformat()}.xlsx"
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
+                self.send_header('Content-Length', str(len(xlsx_bytes)))
+                self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+                self.end_headers()
+                self.wfile.write(xlsx_bytes)
                 return
 
             # IT Notification Settings & Email Logs
@@ -1541,6 +2053,33 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                 self.wfile.write(xlsx_bytes)
                 return
 
+            # Download an uploaded attachment (its owner or an admin only)
+            elif re.fullmatch(r'/api/attachments/\d+/download', path):
+                cursor = conn.cursor()
+                cursor.execute("""
+                SELECT a.file_name, a.stored_name, r.created_by_id
+                FROM attachments a JOIN requests r ON r.id = a.request_id
+                WHERE a.id = ?
+                """, (int(path.split('/')[3]),))
+                row = cursor.fetchone()
+                if not row or not row['stored_name'] or not self._owns_or_admin(current_user, row['created_by_id']):
+                    self.send_error_json("File not found", status=404)
+                    return
+                try:
+                    with open(os.path.join(attachments_dir(), os.path.basename(row['stored_name'])), 'rb') as fh:
+                        payload = fh.read()
+                except OSError:
+                    self.send_error_json("This file is no longer available on the server.", status=404)
+                    return
+                safe_name = re.sub(r'[^A-Za-z0-9._ -]+', '_', row['file_name']) or 'download'
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/octet-stream')       # always a download, never rendered by the browser
+                self.send_header('Content-Disposition', f"attachment; filename=\"{safe_name}\"; filename*=UTF-8''{urllib.parse.quote(row['file_name'])}")
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+
             # Export Name Tallies for a Single Request (.xlsx)
             elif path.startswith('/api/requests/') and path.endswith('/export-tallies'):
                 req_id = path.split('/')[3]
@@ -1697,7 +2236,8 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
 
                 # Attachments
                 cursor.execute("""
-                SELECT a.*, u.name as uploaded_by_name
+                SELECT a.id, a.request_id, a.file_name, a.file_size, a.file_type, a.uploaded_by_id, a.created_at,
+                       (a.stored_name IS NOT NULL) AS has_file, u.name as uploaded_by_name
                 FROM attachments a
                 JOIN users u ON a.uploaded_by_id = u.id
                 WHERE a.request_id = ?
@@ -1735,6 +2275,8 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                             pass
                     revisions_list.append(rd)
                 req_dict['revisions'] = revisions_list
+                if req_dict['created_by_id'] == current_user['id']:
+                    req_dict['my_feedback'] = feedback.request_feedback(conn, real_id)
 
                 self.send_json({'request': req_dict})
                 return
@@ -1953,16 +2495,44 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                     'project_billing_stats': billing_summary,
                     'pantry_summary': pantry_summary,
                     'flag_off_summary': fo_summary,
-                    'sla_metrics': {
-                        'sla_met_pct': 94.2,
-                        'sla_breached_pct': 5.8,
-                        'avg_response_mins': 24,
-                        'base': sla_base
-                    },
+                    'sla_metrics': dict(analytics.sla_metrics(conn, mailer.ESCALATE_AFTER_HOURS), base=sla_base),
                     'workload': workload,
                     'kpi_counts': kpi_counts,
                     'stationery_summary': stationery_kpis
                 })
+                return
+
+            # 14. Global search (Ctrl+K): requests, rooms and people, limited to what this user may see
+            elif path == '/api/search':
+                self.send_json(portal_search.search(conn, current_user, self._is_admin(current_user),
+                                                    query.get('q', [''])[0]))
+                return
+
+            # 15. Admin analytics (peak hours, room utilisation, departments, approval time) and its Excel workbook
+            elif path in ('/api/reports/analytics', '/api/reports/analytics/export'):
+                if not self._is_admin(current_user):
+                    self._deny("Admin privileges required.")
+                    return
+                try:
+                    data = analytics.build(conn, query.get('from', [''])[0], query.get('to', [''])[0])
+                except ValueError as exc:
+                    self.send_error_json(str(exc), status=400)
+                    return
+                if not path.endswith('/export'):
+                    self.send_json(data)
+                    return
+                rng = data['range']
+                rows = analytics.request_rows(conn, rng['from'], rng['to'])
+                xlsx_bytes = analytics.build_workbook(data, rows, current_user.get('name') or '')
+                filename = f"Admin_Analytics_{rng['from']}_to_{rng['to']}.xlsx"
+                log_audit(conn, current_user['id'], None, 'EXPORT_ANALYTICS', None, filename, 'Analytics workbook downloaded')
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
+                self.send_header('Content-Length', str(len(xlsx_bytes)))
+                self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+                self.end_headers()
+                self.wfile.write(xlsx_bytes)
                 return
 
             else:
@@ -1977,6 +2547,8 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         self._begin_request()
+        if re.fullmatch(r'/api/requests/[^/]+/attachments', path):
+            return self._handle_attachment_upload(path)         # a file, not JSON: it has its own reader
         body = self.parse_body()
         if body is None:
             return
@@ -1991,6 +2563,8 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
             if device_forms.handle(self, 'POST', path, None, body, conn, current_user):
                 return
             if feedback.handle(self, 'POST', path, None, body, conn, current_user):
+                return
+            if ratings.handle(self, 'POST', path, None, body, conn, current_user):
                 return
 
             # Stationery Items Master Create
@@ -2038,7 +2612,6 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
             elif path == '/api/stationery/requirements':
                 project_code = body.get('project_debit_code', '').strip()
                 delivery_location = body.get('delivery_location', '').strip()
-                required_by_date = body.get('required_by_date', '').strip()
                 remarks = body.get('remarks', '').strip()
                 is_draft = bool(body.get('is_draft', False))
                 items_payload = body.get('items', [])
@@ -2055,6 +2628,7 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                         return
 
                 req_date = date.today().isoformat()
+                required_by_date = (date.today() + timedelta(days=STATIONERY_LEAD_DAYS)).isoformat()
                 year_str = str(date.today().year)
 
                 cursor = conn.cursor()
@@ -2145,15 +2719,17 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                           f"Raised Stationery Requirement {requirement_no} (Total: Rs.{total_amount})")
 
                 if not is_draft:
+                    copied = notify_admin_team(
+                        conn, None, 'NEW_STATIONERY_REQUEST',
+                        f"New Stationery Requirement: {requirement_no}",
+                        f"{current_user['name']} submitted stationery request {requirement_no} ({len(snapshot_items)} items, Rs.{total_amount:,.2f}).",
+                        requester_id=current_user['id']
+                    )
                     create_notification(
                         conn, current_user['id'], None, 'STATIONERY_SUBMITTED',
                         f"Stationery Requirement {requirement_no} Submitted",
-                        f"Your stationery requirement with {len(snapshot_items)} items (Value: Rs.{total_amount:,.2f}) has been submitted for approval."
-                    )
-                    create_notification(
-                        conn, 6, None, 'NEW_STATIONERY_REQUEST',
-                        f"New Stationery Requirement: {requirement_no}",
-                        f"{current_user['name']} submitted stationery request {requirement_no} ({len(snapshot_items)} items, Rs.{total_amount:,.2f})."
+                        f"Your stationery requirement with {len(snapshot_items)} items (Value: Rs.{total_amount:,.2f}) has been submitted for approval.",
+                        email=not copied
                     )
 
                 conn.commit()
@@ -2204,10 +2780,19 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                     self.send_error_json("Unknown action.", status=400)
                     return
 
+                # A requirement moves forward through its life (submitted -> approved -> issued -> completed) and each step is
+                # open only from the stage before it. Without this, an approved requirement could be approved again, and an issued
+                # or closed one could be dragged back to "approved".
+                allowed_from = STATIONERY_ACTION_STAGES.get(action)
+                if allowed_from and old_status not in allowed_from:
+                    label = old_status.replace('_', ' ').lower()
+                    self.send_error_json(f"This requirement is already {label}; it can no longer be {STATIONERY_ACTION_VERB[action]}.", status=409)
+                    return
+
                 if action == 'SUBMIT':
                     new_status = 'SUBMITTED'
                     cursor.execute("UPDATE stationery_requirements SET status = ?, updated_at = datetime('now', 'localtime') WHERE id = ?", (new_status, req_id))
-                    create_notification(conn, 6, None, 'NEW_STATIONERY_REQUEST', f"Stationery Requirement Submitted: {req_row['requirement_no']}", f"Requirement {req_row['requirement_no']} was submitted for approval.")
+                    notify_admin_team(conn, None, 'NEW_STATIONERY_REQUEST', f"Stationery Requirement Submitted: {req_row['requirement_no']}", f"Requirement {req_row['requirement_no']} was submitted for approval.", requester_id=req_row['created_by_id'])
 
                 elif action in ('APPROVE', 'PARTIAL_APPROVE'):
                     is_partial = False
@@ -2585,6 +3170,11 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                 if start_time >= end_time:
                     self.send_error_json("End time must be after Start time.")
                     return
+                if req_type == 'PANTRY':
+                    hours_error = pantry_hours_error(start_time, end_time, body.get('tea_serving_time') or start_time)
+                    if hours_error:
+                        self.send_error_json(hours_error, status=400)
+                        return
 
                 # Conflict Validation for Conference Room (if not draft)
                 if req_type == 'CONFERENCE_ROOM' and not is_draft:
@@ -2639,33 +3229,28 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                     internal_att = int(body.get('internal_attendees', 0))
                     customer_att = int(body.get('customer_attendees', 0))
                     visitor_att = int(body.get('visitor_attendees', 0))
+                    other_att = int(body.get('other_attendees', 0))
                     foreign_att = int(body.get('foreign_national_attendees', 0))
-                    total_att = internal_att + customer_att + visitor_att + foreign_att
+                    total_att = internal_att + customer_att + visitor_att + other_att + foreign_att
                     if total_att == 0:
                         total_att = int(body.get('total_attendees', 1))
                     enforce_beverage_quota(cursor, body.get('services', []), total_att)
+                    service_rows = prepare_conference_services(cursor, body.get('services', []), room_id, customer_att, start_time)
 
                     cursor.execute("""
                     INSERT INTO conference_bookings (
                         request_id, conference_room_id, internal_attendees, customer_attendees, visitor_attendees,
-                        foreign_national_attendees, total_attendees, name_tallies
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """, (new_req_id, room_id, internal_att, customer_att, visitor_att, foreign_att, total_att, body.get('name_tallies', '')))
+                        other_attendees, foreign_national_attendees, total_attendees, name_tallies
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (new_req_id, room_id, internal_att, customer_att, visitor_att, other_att, foreign_att, total_att, body.get('name_tallies', '')))
                     cb_id = cursor.lastrowid
 
                     # Services
-                    services_list = body.get('services', [])
-                    for s in services_list:
-                        stype = s.get('service_type') if isinstance(s, dict) else s
-                        qty = s.get('quantity', 1) if isinstance(s, dict) else 1
-                        desc = s.get('other_description') if isinstance(s, dict) else None
-                        # Almond / Cashew Dry Fruits only permitted if customer_att > 0
-                        if customer_att <= 0 and any(k in str(stype).upper() for k in ['ALMOND', 'CASHEW', 'DRY_FRUIT']):
-                            continue
+                    for stype, qty, desc, serving_no, serve_time in service_rows:
                         cursor.execute("""
-                        INSERT INTO conference_services (conference_booking_id, service_type, quantity, other_description)
-                        VALUES (?, ?, ?, ?)
-                        """, (cb_id, stype, qty, desc))
+                        INSERT INTO conference_services (conference_booking_id, service_type, quantity, other_description, serving_no, serve_time)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """, (cb_id, stype, qty, desc, serving_no, serve_time))
 
                     # Food arrangements
                     foods = body.get('food_arrangements', [])
@@ -2734,8 +3319,8 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                     if foreign_att > 0 and 'AIT-2' in shop_round_val:
                         shop_round_val = ', '.join([s.strip() for s in shop_round_val.split(',') if s.strip() and s.strip() != 'AIT-2']) or 'None'
 
-                    # Safety helmet count cap (Visitors + Foreign Nationals only)
-                    max_helmets = visitor_att + foreign_att
+                    # Safety helmet count cap (visitors, guests other than customers, and foreign nationals)
+                    max_helmets = visitor_att + other_att + foreign_att
                     helmet_count = min(max(0, int(add_req.get('helmet_count', 0))), max_helmets)
 
                     it_sound_val = 1 if (add_req.get('it_sound_system_required') in (1, '1', True, 'true', 'Yes', 'YES')) else 0
@@ -2769,32 +3354,28 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                         bouquet_type
                     ))
 
-                    # If IT Sound System is required, dispatch email notification to IT Team
+                    # IT Sound System is required: the IT team gets a task here and a mail once the request is saved
                     if it_sound_val == 1 and not is_draft:
                         cursor.execute("SELECT * FROM conference_rooms WHERE id = ?", (room_id,))
                         r_info = cursor.fetchone()
                         room_data_dict = dict(r_info) if r_info else {'room_name': location, 'location': location, 'capacity': total_att}
-                        req_data_for_email = {
-                            'id': new_req_id,
-                            'request_number': req_number,
-                            'meeting_title': meeting_title,
-                            'request_date': req_date,
-                            'start_time': start_time,
-                            'end_time': end_time,
-                            'project_code': project_code,
-                            'priority': priority,
-                            'total_attendees': total_att
-                        }
-                        try:
-                            email_service.send_it_sound_system_email(conn, req_data_for_email, room_data_dict, current_user, add_req)
-                        except Exception as em_err:
-                            print(f"Error dispatching IT Sound email: {em_err}")
 
                         # Auto-assign IT task
                         cursor.execute("""
                         INSERT INTO tasks (request_id, task_name, assigned_to_id, priority, due_date, status)
                         VALUES (?, ?, 4, ?, ?, 'PENDING')
                         """, (new_req_id, f"IT Sound System & AV Setup ({room_data_dict.get('room_name')}) - PA Testing", priority, req_date))
+
+                    # A shop round is part of this booking: tell the people who arrange it
+                    if shop_round_requested(shop_round_val) and not is_draft:
+                        notify_shop_round(conn, new_req_id, current_user, {
+                            'request_number': req_number, 'meeting_title': meeting_title, 'request_date': req_date,
+                            'start_time': start_time, 'end_time': end_time, 'project_code': project_code,
+                            'room_id': room_id, 'location': location, 'shops': shop_round_val,
+                        }, {'internal': internal_att, 'customer': customer_att, 'visitor': visitor_att, 'other': other_att,
+                            'foreign': foreign_att, 'total': total_att},
+                            {'helmet_count': helmet_count, 'buggy_required': add_req.get('buggy_required'),
+                             'buggy_count': add_req.get('buggy_count'), 'photographer_type': add_req.get('photographer_type')})
 
                     # Auto generate standard tasks
                     cursor.execute("""
@@ -2819,7 +3400,8 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                     internal_att = int(body.get('internal_attendees', 0))
                     customer_att = int(body.get('customer_attendees', 0))
                     visitor_att = int(body.get('visitor_attendees', 0))
-                    total_att = internal_att + customer_att + visitor_att
+                    other_att = int(body.get('other_attendees', 0))
+                    total_att = internal_att + customer_att + visitor_att + other_att
                     if total_att == 0:
                         total_att = int(body.get('total_attendees', 1))
 
@@ -2832,10 +3414,10 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
 
                     cursor.execute("""
                     INSERT INTO pantry_requests (
-                        request_id, location, internal_attendees, customer_attendees, visitor_attendees,
+                        request_id, location, internal_attendees, customer_attendees, visitor_attendees, other_attendees,
                         total_attendees, special_instructions, tea_serving_time, tea_frequency, tea_serving_schedule
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, (new_req_id, location, internal_att, customer_att, visitor_att, total_att, body.get('special_instructions', ''), tea_serve_time, tea_frequency, tea_sched))
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (new_req_id, location, internal_att, customer_att, visitor_att, other_att, total_att, body.get('special_instructions', ''), tea_serve_time, tea_frequency, tea_sched))
                     pr_id = cursor.lastrowid
 
                     # Pantry items
@@ -3091,17 +3673,23 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
 
                 # Notification to requester & Admin
                 if not is_draft:
+                    # one letter: Admin team in To, requester in Cc (Admin Manager also sees it in the bell)
+                    copied = notify_admin_team(
+                        conn, new_req_id, 'NEW_INCOMING_REQUEST',
+                        f"New Request: {req_number}",
+                        f"{current_user['name']} submitted a {req_type.replace('_', ' ').title()} request: '{meeting_title}'.",
+                        requester_id=current_user['id']
+                    )
                     create_notification(
                         conn, current_user['id'], new_req_id, 'REQUEST_SUBMITTED',
                         f"Request {req_number} Submitted",
-                        f"Your request '{meeting_title}' for {req_date} has been submitted successfully."
+                        f"Your request '{meeting_title}' for {req_date} has been submitted successfully.",
+                        email=not copied
                     )
-                    # Notify Admin Manager (User 6)
-                    create_notification(
-                        conn, 6, new_req_id, 'NEW_INCOMING_REQUEST',
-                        f"New Request: {req_number}",
-                        f"{current_user['name']} submitted a {req_type.replace('_', ' ').title()} request: '{meeting_title}'."
-                    )
+                    # IT sound system / PA audio needed (conference room or flag off): mail the IT team
+                    it_details = it_support_details(conn, new_req_id)
+                    if _it_live(it_details):
+                        notify_it_support(conn, new_req_id, 'NEW', it_details)
 
                 self.send_json({
                     'success': True,
@@ -3208,6 +3796,14 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                         f"Assigned to Request {req_row['request_number']}",
                         f"You have been assigned to fulfill request '{req_row['meeting_title']}'."
                     )
+                    # the requester hears about it too (unless they assigned their own request to themselves)
+                    if req_row['created_by_id'] != assigned_to_id:
+                        create_notification(
+                            conn, req_row['created_by_id'], req_id, 'REQUEST_ASSIGNED',
+                            f"Request {req_row['request_number']} Assigned",
+                            f"Your request has been assigned to {assignee['name']} for fulfilment.",
+                            mail={'rows': [('Assigned to', assignee['name'])]}
+                        )
 
                 elif action == 'IN_PROGRESS':
                     new_status = 'IN_PROGRESS'
@@ -3263,6 +3859,12 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
 
                 conn.commit()
                 log_audit(conn, current_user['id'], req_id, action, old_status, new_status, remarks or reason)
+
+                # a cancelled or rejected request that needed IT sound system / PA audio: tell the IT team it is off
+                if action in ('CANCEL', 'REJECT') and old_status not in IT_LIVE_STATUSES_EXCLUDED:
+                    it_details = it_support_details(conn, req_id)
+                    if it_details and it_details['needed']:
+                        notify_it_support(conn, req_id, 'CANCELLED', it_details)
 
                 self.send_json({'success': True, 'new_status': new_status, 'message': f"Action '{action}' executed successfully."})
                 return
@@ -3329,27 +3931,7 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'success': True, 'comment_id': comment_id})
                 return
 
-            # 7. Upload Attachment (Mock File Register)
-            elif path.startswith('/api/requests/') and path.endswith('/attachments'):
-                req_id = path.split('/')[3]
-                target_req = self._request_for(conn, current_user, req_id)
-                if not target_req:
-                    return
-                req_id = target_req['id']
-                file_name = os.path.basename(clean_header_text(body.get('file_name', 'Document.pdf'), 150).replace('\\', '/')) or 'Document'
-                file_size = clean_header_text(body.get('file_size', '1.2 MB'), 30)
-                file_type = clean_header_text(body.get('file_type', 'application/pdf'), 100)
-
-                cursor = conn.cursor()
-                cursor.execute("""
-                INSERT INTO attachments (request_id, file_name, file_size, file_type, uploaded_by_id)
-                VALUES (?, ?, ?, ?, ?)
-                """, (req_id, file_name, file_size, file_type, current_user['id']))
-                conn.commit()
-
-                log_audit(conn, current_user['id'], req_id, 'UPLOAD_ATTACHMENT', None, file_name, f"Uploaded {file_name}")
-                self.send_json({'success': True, 'file_name': file_name})
-                return
+            # 7. Upload Attachment: handled before the JSON body is read (see _handle_attachment_upload)
 
             # 8. Mark Notification Read
             elif path.startswith('/api/notifications/') and path.endswith('/read'):
@@ -3376,6 +3958,7 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                 room_code = body.get('room_code', '').strip() or f"CR-{room_name.upper()[:4]}"
                 location = body.get('location', '').strip()
                 capacity = int(body.get('capacity', 10))
+                cashew_bowls = max(0, min(200, int(body.get('cashew_bowls') or 0)))
                 facilities = body.get('facilities', [])
                 if isinstance(facilities, list):
                     facilities_json = json.dumps(facilities)
@@ -3385,17 +3968,18 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
 
                 cursor = conn.cursor()
                 cursor.execute("""
-                INSERT INTO conference_rooms (room_name, room_code, location, capacity, facilities, color_code, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, 1)
+                INSERT INTO conference_rooms (room_name, room_code, location, capacity, facilities, color_code, cashew_bowls, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1)
                 ON CONFLICT(room_name) DO UPDATE SET
                     room_code = excluded.room_code,
                     location = excluded.location,
                     capacity = excluded.capacity,
                     facilities = excluded.facilities,
                     color_code = excluded.color_code,
+                    cashew_bowls = excluded.cashew_bowls,
                     is_active = 1,
                     updated_at = datetime('now', 'localtime')
-                """, (room_name, room_code, location, capacity, facilities_json, color_code))
+                """, (room_name, room_code, location, capacity, facilities_json, color_code, cashew_bowls))
                 room_id = cursor.lastrowid
                 conn.commit()
 
@@ -3704,6 +4288,7 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                 if not self._is_admin(current_user) and old_status in ('CANCELLED', 'REJECTED', 'COMPLETED'):
                     self.send_error_json("A closed request can no longer be modified.", status=403)
                     return
+                it_before = it_support_details(conn, req_id)     # what IT was told before this edit
 
                 meeting_title = body.get('meeting_title', req_dict['meeting_title'])
                 project_code = body.get('project_code', req_dict['project_code'])
@@ -3742,6 +4327,15 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                     new_status = 'RE_SUBMITTED'
                 else:
                     new_status = old_status
+
+                # A pantry request stays inside service hours (08:30-17:30)
+                if req_type == 'PANTRY':
+                    hours_error = pantry_hours_error(start_time, end_time, body.get('tea_serving_time') or start_time)
+                    if not hours_error and not (str(start_time) < str(end_time)):
+                        hours_error = "End time must be after Start time."
+                    if hours_error:
+                        self.send_error_json(hours_error, status=400)
+                        return
 
                 # A modified conference booking may not overlap another booking (it never conflicts with itself)
                 if req_type == 'CONFERENCE_ROOM' and not body.get('is_draft', False):
@@ -3786,11 +4380,14 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                         int_att = int(body.get('internal_attendees', 0))
                         cust_att = int(body.get('customer_attendees', 0))
                         vis_att = int(body.get('visitor_attendees', 0))
+                        oth_att = int(body.get('other_attendees', 0))
                         fn_att = int(body.get('foreign_national_attendees', 0))
-                        tot_att = int_att + cust_att + vis_att + fn_att
+                        tot_att = int_att + cust_att + vis_att + oth_att + fn_att
                         if tot_att == 0:
                             tot_att = int(body.get('total_attendees', 0))
                         enforce_beverage_quota(cursor, body.get('services', []), tot_att)
+                        service_rows = prepare_conference_services(cursor, body.get('services', []), cr_id or cb_row['conference_room_id'],
+                                                                   cust_att, start_time)
                         name_tallies = body.get('name_tallies', '')
 
                         if tot_att != (cb_row['total_attendees'] or 0):
@@ -3801,23 +4398,19 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                         cursor.execute("""
                         UPDATE conference_bookings
                         SET conference_room_id = COALESCE(?, conference_room_id),
-                            internal_attendees = ?, customer_attendees = ?, visitor_attendees = ?,
+                            internal_attendees = ?, customer_attendees = ?, visitor_attendees = ?, other_attendees = ?,
                             foreign_national_attendees = ?, total_attendees = ?,
                             name_tallies = ?
                         WHERE id = ?
-                        """, (cr_id, int_att, cust_att, vis_att, fn_att, tot_att, name_tallies, cb_id))
+                        """, (cr_id, int_att, cust_att, vis_att, oth_att, fn_att, tot_att, name_tallies, cb_id))
 
                         # Update services
                         cursor.execute("DELETE FROM conference_services WHERE conference_booking_id = ?", (cb_id,))
-                        for srv in body.get('services', []):
-                            stype = srv.get('service_type')
-                            # Almond / Cashew only if cust_att > 0
-                            if cust_att <= 0 and any(k in str(stype).upper() for k in ['ALMOND', 'CASHEW', 'DRY_FRUIT']):
-                                continue
+                        for stype, qty, desc, serving_no, serve_time in service_rows:
                             cursor.execute("""
-                            INSERT INTO conference_services (conference_booking_id, service_type, quantity, other_description)
-                            VALUES (?, ?, ?, ?)
-                            """, (cb_id, stype, int(srv.get('quantity', 1)), srv.get('other_description')))
+                            INSERT INTO conference_services (conference_booking_id, service_type, quantity, other_description, serving_no, serve_time)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            """, (cb_id, stype, qty, desc, serving_no, serve_time))
 
                         # Update food
                         cursor.execute("DELETE FROM food_arrangements WHERE conference_booking_id = ?", (cb_id,))
@@ -3861,8 +4454,8 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                         if fn_att > 0 and 'AIT-2' in shop_round_val:
                             shop_round_val = ', '.join([s.strip() for s in shop_round_val.split(',') if s.strip() and s.strip() != 'AIT-2']) or 'None'
 
-                        # Safety helmet count cap (Visitors + Foreign Nationals only)
-                        max_helmets = vis_att + fn_att
+                        # Safety helmet count cap (visitors, guests other than customers, and foreign nationals)
+                        max_helmets = vis_att + oth_att + fn_att
                         helmet_count = min(max(0, int(add_req.get('helmet_count', 0))), max_helmets)
 
                         it_sound_val = 1 if (add_req.get('it_sound_system_required') in (1, '1', True, 'true', 'Yes', 'YES')) else 0
@@ -3871,6 +4464,10 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                         if bouquet_val and bouquet_count <= 0:
                             bouquet_count = 1
                         bouquet_type = add_req.get('bouquet_type', 'Standard Welcome Bouquet') if bouquet_val else 'NONE'
+
+                        old_add = cursor.execute("SELECT shop_round FROM conference_additional_requirements WHERE conference_booking_id = ?",
+                                                 (cb_id,)).fetchone()
+                        old_shops = (old_add['shop_round'] if old_add else None) or 'None'
 
                         cursor.execute("""
                         UPDATE conference_additional_requirements
@@ -3907,6 +4504,20 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                             cb_id
                         ))
 
+                        if shop_round_requested(shop_round_val) and shop_round_val != old_shops and not body.get('is_draft', False):
+                            owner = cursor.execute("""SELECT u.name, u.employee_id, u.email, d.department_name
+                                                       FROM users u LEFT JOIN departments d ON d.id = u.department_id
+                                                       WHERE u.id = ?""", (req_dict['created_by_id'],)).fetchone()
+                            notify_shop_round(conn, req_id, dict(owner) if owner else dict(current_user), {
+                                'request_number': req_dict.get('request_number'), 'meeting_title': meeting_title,
+                                'request_date': req_date, 'start_time': start_time, 'end_time': end_time,
+                                'project_code': project_code, 'room_id': cr_id or cb_row['conference_room_id'],
+                                'location': location, 'shops': shop_round_val,
+                            }, {'internal': int_att, 'customer': cust_att, 'visitor': vis_att, 'other': oth_att,
+                                'foreign': fn_att, 'total': tot_att},
+                                {'helmet_count': helmet_count, 'buggy_required': add_req.get('buggy_required'),
+                                 'buggy_count': add_req.get('buggy_count'), 'photographer_type': add_req.get('photographer_type')})
+
                 elif req_type == 'PANTRY':
                     cursor.execute("SELECT * FROM pantry_requests WHERE request_id = ?", (req_id,))
                     pr_row = cursor.fetchone()
@@ -3915,7 +4526,8 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                         int_att = int(body.get('internal_attendees', 0))
                         cust_att = int(body.get('customer_attendees', 0))
                         vis_att = int(body.get('visitor_attendees', 0))
-                        tot_att = int_att + cust_att + vis_att
+                        oth_att = int(body.get('other_attendees', 0))
+                        tot_att = int_att + cust_att + vis_att + oth_att
                         if tot_att == 0:
                             tot_att = int(body.get('total_attendees', 0))
                         enforce_beverage_quota(cursor, body.get('pantry_services', []), tot_att)
@@ -3932,10 +4544,10 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
 
                         cursor.execute("""
                         UPDATE pantry_requests
-                        SET location = ?, internal_attendees = ?, customer_attendees = ?, visitor_attendees = ?,
+                        SET location = ?, internal_attendees = ?, customer_attendees = ?, visitor_attendees = ?, other_attendees = ?,
                             total_attendees = ?, special_instructions = ?, tea_serving_time = ?, tea_frequency = ?, tea_serving_schedule = ?
                         WHERE id = ?
-                        """, (location, int_att, cust_att, vis_att, tot_att, spec_ins, tea_serve_time, tea_freq, tea_sched, pr_id))
+                        """, (location, int_att, cust_att, vis_att, oth_att, tot_att, spec_ins, tea_serve_time, tea_freq, tea_sched, pr_id))
 
                         cursor.execute("DELETE FROM pantry_services WHERE pantry_request_id = ?", (pr_id,))
                         for itm in body.get('pantry_services', []):
@@ -4164,11 +4776,14 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                           f"Modified booking details (Rev {rev_num}). {diff_desc}")
 
                 # Create Notification for Admin Manager (User 6)
-                create_notification(
-                    conn, 6, req_id, 'REVISE_REQUEST',
+                notify_admin_team(
+                    conn, req_id, 'REVISE_REQUEST',
                     f"Booking Revised: {req_dict['request_number']} (Rev {rev_num})",
-                    f"{current_user['name']} modified {req_dict['request_number']}. Status transitioned to RE-SUBMITTED. Changes: {diff_desc[:140]}"
+                    f"{current_user['name']} modified {req_dict['request_number']}. Status transitioned to RE-SUBMITTED. Changes: {diff_desc[:140]}",
+                    requester_id=req_dict['created_by_id']
                 )
+                # the IT team hears when sound system / PA audio is added, removed, or its date, time or place changes
+                notify_it_after_change(conn, req_id, it_before)
 
                 self.send_json({
                     'success': True,
@@ -4229,6 +4844,8 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                 facilities_json = json.dumps(facilities) if isinstance(facilities, list) else facilities
                 color_code = body.get('color_code')
                 is_active = body.get('is_active')
+                cashew_bowls = body.get('cashew_bowls')
+                cashew_bowls = max(0, min(200, int(cashew_bowls))) if cashew_bowls not in (None, '') else None
 
                 cursor = conn.cursor()
                 cursor.execute("""
@@ -4239,10 +4856,11 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                     capacity = COALESCE(?, capacity),
                     facilities = COALESCE(?, facilities),
                     color_code = COALESCE(?, color_code),
+                    cashew_bowls = COALESCE(?, cashew_bowls),
                     is_active = COALESCE(?, is_active),
                     updated_at = datetime('now', 'localtime')
                 WHERE id = ?
-                """, (room_name, room_code, location, capacity, facilities_json, color_code, is_active, room_id))
+                """, (room_name, room_code, location, capacity, facilities_json, color_code, cashew_bowls, is_active, room_id))
                 conn.commit()
 
                 log_audit(conn, current_user['id'], None, 'UPDATE_ROOM', None, room_name, f"Updated room ID {room_id}")
@@ -4368,6 +4986,11 @@ class AdminPortalHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'success': True, 'outcome': outcome, 'message': f"User '{target['name']}' deleted."})
                 return
 
+            match = re.match(r'^/api/attachments/(\d+)$', path)
+            if match:
+                self._delete_attachment(conn, current_user, int(match.group(1)))
+                return
+
             self.send_error_json(f"Endpoint DELETE {path} not found", status=404)
 
         except Exception as e:
@@ -4412,6 +5035,18 @@ class PortalServer(socketserver.ThreadingTCPServer):
         except OSError:
             pass
         raise OSError('connection handled without TLS')
+
+    def handle_error(self, request, client_address):
+        """Clients that drop the connection mid-handshake (health probes,
+        scanners, closed tabs) raise ConnectionResetError in their request
+        thread. That is routine noise, not a server fault: swallow it
+        quietly instead of printing a full traceback each time."""
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionResetError, ConnectionAbortedError,
+                            BrokenPipeError, TimeoutError, socket.timeout,
+                            ssl.SSLError)):
+            return
+        super().handle_error(request, client_address)
 
     _HOST_OK = re.compile(r'^[A-Za-z0-9.\-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$')
     _TARGET_OK = re.compile(r'^/[\x21-\x7e]*$')

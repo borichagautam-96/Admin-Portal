@@ -343,6 +343,16 @@
     schedule();
   }
 
+  /* 14. Buttons marked data-fx-click play their press animation (is-fx) for a second whenever they are clicked. */
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-fx-click]');
+    if (!btn || btn.disabled) return;
+    btn.classList.remove('is-fx');
+    void btn.offsetWidth;                                  // restart the animation if it is clicked again
+    btn.classList.add('is-fx');
+    setTimeout(() => btn.classList.remove('is-fx'), 1000);
+  });
+
   window.FX = { celebrate, countTo };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

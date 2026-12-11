@@ -17,7 +17,7 @@ const State = {
   unreadNotificationCount: 0,
   notifications: [],
 
-  // The portal is light-mode only
+  // 'light' or 'dark': light unless the user switched it (the sun/moon switch from glass.js, saved as localStorage 'glass_theme')
   theme: 'light',
 
   // Global listeners
@@ -29,7 +29,9 @@ const State = {
   },
 
   initTheme() {
-    document.documentElement.setAttribute('data-theme', 'light');
+    let t = 'light';
+    try { if (localStorage.getItem('glass_theme') === 'dark') t = 'dark'; } catch (e) {}
+    document.documentElement.setAttribute('data-theme', t);
   },
 
   subscribe(event, callback) {
@@ -105,6 +107,13 @@ const State = {
   isSuperAdmin() {
     if (!this.currentUser) return false;
     return this.currentUser.role_name === 'SUPER_ADMIN';
+  },
+
+  // Today as YYYY-MM-DD in the user's own calendar (toISOString would give the UTC day).
+  todayKey() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   },
 
   formatDate(dateStr) {

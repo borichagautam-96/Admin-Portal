@@ -107,7 +107,7 @@
   text-align: center;
   font-size: 0.75rem;
   font-weight: 600;
-  color: #94A3B8;
+  color: #5F6B7C;
   letter-spacing: 0.02em;
   border-bottom: 1px solid var(--border-subtle);
   border-right: 1px solid var(--border-subtle);
@@ -140,7 +140,7 @@
 }
 
 .month-day-cell.other-month .month-day-number {
-  color: #CBD5E1;
+  color: #6B7686;
 }
 
 .month-day-cell.today {
@@ -172,7 +172,7 @@
 .month-day-cell:not(.expanded) .calendar-event-pill.is-extra { display: none; }
 .calendar-more-btn {
   align-self: flex-start; padding: 2px 8px; border: 0; border-radius: 999px; cursor: pointer;
-  background: var(--primary-subtle); color: var(--primary); font: inherit; font-size: 0.7rem; font-weight: 700;
+  background: var(--primary-subtle); color: var(--primary); font: inherit; font-size: 0.75rem; font-weight: 700;
 }
 .calendar-more-btn:hover { background: color-mix(in srgb, var(--primary) 18%, var(--primary-subtle)); }
 
@@ -180,7 +180,7 @@
   flex: none;
   padding: 3px 6px;
   border-radius: var(--radius-sm);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -242,7 +242,7 @@
 .time-axis-slot {
   height: 50px;
   padding: 4px 8px;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
   text-align: right;
@@ -291,7 +291,7 @@
   right: 4px;
   border-radius: var(--radius-sm);
   padding: 6px 8px;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   cursor: pointer;
   box-shadow: var(--shadow-xs);
   overflow: hidden;
@@ -423,7 +423,7 @@ input.dp-companion::placeholder {
 
 .dp-weekdays span {
   text-align: center;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: #94A3B8;
 }
@@ -570,7 +570,7 @@ input.dp-companion::placeholder {
 
 .dp-day { font-weight: 600; color: var(--text-main, #1E293B); }
 .dp-day:hover:not(:disabled):not(.dp-selected) { background-color: var(--primary-subtle, #F1F5F9); color: var(--primary, #1E293B); }
-.dp-day.other { color: #7B8794; font-weight: 500; }
+.dp-day.other { color: #5F6975; font-weight: 500; }
 .dp-day.dp-weekend:not(:disabled):not(.dp-selected):not(.dp-today) { background-color: #FBF6E8; }
 .dp-day:disabled { color: #B6BEC9; font-weight: 400; text-decoration: line-through; text-decoration-color: #D5DAE1; }
 .dp-day.dp-today { box-shadow: inset 0 0 0 2px var(--primary, #174C86); color: var(--primary, #174C86); }
@@ -580,7 +580,7 @@ input.dp-companion::placeholder {
 .dp-quick { display: flex; gap: 6px; flex-wrap: wrap; }
 .dp-chip {
   border: 1px solid var(--border-subtle, #E2E8F0); background: var(--bg-subtle, #F8FAFC); color: var(--primary, #174C86);
-  font-size: 0.74rem; font-weight: 700; cursor: pointer; padding: 4px 9px; border-radius: 999px;
+  font-size: 0.75rem; font-weight: 700; cursor: pointer; padding: 4px 9px; border-radius: 999px;
   transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
 }
 .dp-chip:hover:not(:disabled) { background-color: var(--primary-subtle, #EFF6FF); border-color: var(--primary, #174C86); }

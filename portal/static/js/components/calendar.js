@@ -27,6 +27,21 @@ const CalendarComponent = {
     });
   },
 
+  // Room Availability: the clock hands whirl once as the panel opens
+  openAvailability(btn) {
+    if (btn) { btn.classList.add('is-opening'); setTimeout(() => btn.classList.remove('is-opening'), 700); }
+    window.AvailabilityComponent?.open();
+  },
+
+  // Book Room: the plus spins a quarter turn and the button pulses, then the booking page opens
+  bookRoom(btn) {
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!btn || calm) { State.setView('conference'); return; }
+    if (btn.classList.contains('is-going')) return;
+    btn.classList.add('is-going');
+    setTimeout(() => { State.setView('conference'); btn.classList.remove('is-going'); }, 320);
+  },
+
   async render() {
     const container = document.getElementById(this.containerId);
     if (!container) return;
@@ -40,8 +55,12 @@ const CalendarComponent = {
           <p class="page-subtitle">Unified view of room bookings, pantry dispatches, and ceremonial flag-off schedules</p>
         </div>
         <div class="page-actions">
-          <button class="btn btn-primary" data-onclick="State.setView('conference')">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          <button class="btn btn-secondary cal-avail-btn" data-onclick="CalendarComponent.openAvailability(this)">
+            <svg class="cal-clock-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line class="cal-clock-hr" x1="12" y1="12" x2="16" y2="14"/><line class="cal-clock-min" x1="12" y1="12" x2="12" y2="6"/></svg>
+            Room Availability
+          </button>
+          <button class="btn btn-primary cal-book-btn" data-onclick="CalendarComponent.bookRoom(this)">
+            <svg class="cal-plus-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             Book Room
           </button>
         </div>

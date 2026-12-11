@@ -115,6 +115,10 @@ const API = {
     });
   },
 
+  deleteAttachment(id) {
+    return this.request(`/attachments/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
   deleteUser(id) {
     return this.request(`/users/${id}`, { method: 'DELETE' });
   },
@@ -213,12 +217,27 @@ const API = {
     });
   },
 
-  // Attachments
-  uploadAttachment(reqId, fileName, fileSize, fileType) {
-    return this.request(`/requests/${reqId}/attachments`, {
-      method: 'POST',
-      body: { file_name: fileName, file_size: fileSize, file_type: fileType }
-    });
+  // Attachments: the file itself is the request body (not JSON); its name travels in a header
+  async uploadAttachment(reqId, file) {
+    const headers = {
+      'Content-Type': 'application/octet-stream',
+      'Accept': 'application/json',
+      'X-File-Name': encodeURIComponent(file.name)
+    };
+    if (this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken;
+    let response;
+    try {
+      response = await fetch(`${this.baseUrl}/requests/${encodeURIComponent(reqId)}/attachments`, { method: 'POST', headers, body: file });
+    } catch (e) {
+      throw { status: 0, message: 'Could not reach the server. Check your connection and try again.' };
+    }
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401 && window.State && State.currentUser) {
+      State.clearSession();
+      window.LoginComponent?.show();
+    }
+    if (!response.ok) throw { status: response.status, message: data.error || 'The upload failed. Please try again.' };
+    return data;
   },
 
   // Calendar
@@ -248,6 +267,28 @@ const API = {
   // Reports
   getReports() {
     return this.request('/reports');
+  },
+
+  // Analytics (admin): from / to are YYYY-MM-DD, both optional (the server defaults to the last 90 days)
+  analyticsQuery(from, to) {
+    const q = new URLSearchParams();
+    if (from) q.set('from', from);
+    if (to) q.set('to', to);
+    const text = q.toString();
+    return text ? `?${text}` : '';
+  },
+
+  getAnalytics(from, to) {
+    return this.request(`/reports/analytics${this.analyticsQuery(from, to)}`);
+  },
+
+  analyticsExportUrl(from, to) {
+    return `${this.baseUrl}/reports/analytics/export${this.analyticsQuery(from, to)}`;
+  },
+
+  // Global search (Ctrl+K)
+  search(text) {
+    return this.request(`/search?q=${encodeURIComponent(text)}`);
   },
 
   // Master Data

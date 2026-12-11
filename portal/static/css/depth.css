@@ -1,0 +1,170 @@
+/* ============================================================================================
+   Depth: 3D polish on top of glass.css (loaded after dark.css, before buttons.css)
+
+   1. Cards      KPI boxes, quick-action cards, module tiles. glass.js already tilts them toward the pointer; here the
+                 light follows the pointer (a glare), and the card's contents slide a little against the tilt.
+   2. Dialogs    open by rising out of the page with a sheen across the glass, a deeper stacked shadow and a lit top edge;
+                 they sink back when closed. The drawer gets the same edge light and a long shadow.
+   3. Login      the branding panel is built from layers that follow the pointer by different amounts, the sign-in card
+                 tilts and catches the light, and the logo floats.
+
+   js/depth.js only writes custom properties (--gx --gy --px --py --lx --ly --cgx --cgy). Everything that moves is inside
+   prefers-reduced-motion: no-preference, so people who ask for less motion get the calm version.
+   ============================================================================================ */
+
+@media (prefers-reduced-motion: no-preference) {
+
+  /* ---------- 1. Cards: moving glare + contents that shift against the tilt ---------- */
+  body .kpi-grid .kpi-card.is-3d,
+  body .quick-action-card.is-3d,
+  body .hub-tile.is-3d {
+    background-image: radial-gradient(260px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0) 66%) !important;
+  }
+  [data-theme="dark"] body .kpi-grid .kpi-card.is-3d,
+  [data-theme="dark"] body .quick-action-card.is-3d,
+  [data-theme="dark"] body .hub-tile.is-3d {
+    background-image: radial-gradient(260px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 150, 70, 0.3), rgba(255, 150, 70, 0) 66%) !important;
+  }
+  .kpi-card .kpi-value, .kpi-card .kpi-label, .kpi-card .kpi-subtext,
+  .quick-action-card .quick-action-icon {
+    transition: translate 160ms ease-out;
+  }
+  .kpi-card .kpi-value { translate: calc(var(--px, 0) * -7px) calc(var(--py, 0) * -5px); }
+  .kpi-card .kpi-label, .kpi-card .kpi-subtext { translate: calc(var(--px, 0) * -3px) calc(var(--py, 0) * -2px); }
+  .quick-action-card .quick-action-icon { translate: calc(var(--px, 0) * -6px) calc(var(--py, 0) * -5px); }
+
+
+  /* ---------- 2. Dialogs and the drawer ---------- */
+  /* the page behind goes soft while the dialog arrives */
+  @keyframes depth-backdrop-in {
+    from { opacity: 0; -webkit-backdrop-filter: blur(0px) saturate(100%); backdrop-filter: blur(0px) saturate(100%); }
+    to   { opacity: 1; -webkit-backdrop-filter: blur(8px) saturate(120%); backdrop-filter: blur(8px) saturate(120%); }
+  }
+  .modal-overlay.active, .drawer-overlay.active { animation: depth-backdrop-in 340ms ease-out both; }
+
+  /* the dialog rises out of the page (from behind, tilted toward you) */
+  @keyframes depth-dialog-in {
+    from { opacity: 0; transform: perspective(900px) translateY(42px) translateZ(-150px) rotateX(-10deg) scale(0.94); }
+    to   { opacity: 1; transform: none; }
+  }
+  .modal-overlay.active .modal-dialog {
+    animation: depth-dialog-in var(--spring-bouncy-dur, 520ms) var(--spring-bouncy, cubic-bezier(0.34, 1.56, 0.64, 1)) both;
+    transform-origin: center bottom;
+  }
+  /* a sheen sweeps once across the glass as it arrives */
+  .modal-dialog { position: relative; }
+  .modal-dialog::before {
+    content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.4) 50%, transparent 62%) no-repeat;
+    background-size: 250% 100%; background-position: 160% 0; opacity: 0;
+  }
+  @keyframes depth-sheen { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+  .modal-overlay.active .modal-dialog::before { opacity: 1; animation: depth-sheen 1100ms ease-out 200ms both; }
+  [data-theme="dark"] .modal-dialog::before {
+    background-image: linear-gradient(105deg, transparent 38%, rgba(255, 170, 100, 0.2) 50%, transparent 62%);
+  }
+
+  /* closing: it sinks back instead of vanishing (modals.js adds .is-closing for 200 ms) */
+  @keyframes depth-dialog-out {
+    to { opacity: 0; transform: perspective(900px) translateY(26px) translateZ(-90px) rotateX(6deg) scale(0.96); }
+  }
+  @keyframes depth-fade-out { to { opacity: 0; } }
+  .modal-overlay.is-closing { pointer-events: none; animation: depth-fade-out 200ms ease-in forwards; }
+  .modal-overlay.is-closing .modal-dialog { animation: depth-dialog-out 200ms ease-in forwards; }
+  .modal-overlay.is-closing .modal-dialog::before { animation: none; opacity: 0; }
+
+
+  /* the logo floats */
+  @keyframes depth-bob {
+    from { transform: translateY(0); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25), 0 8px 14px -6px rgba(0, 0, 0, 0.35); }
+    to   { transform: translateY(-4px); box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2), 0 16px 22px -8px rgba(0, 0, 0, 0.4); }
+  }
+  .auth-brand-top .auth-brand-logo-wrap { animation: depth-bob 4.6s ease-in-out infinite alternate; }
+}
+
+/* ---------- Shadows and light that need no motion ---------- */
+.modal-dialog, .drawer-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(19, 28, 43, 0.06),
+    0 2px 4px rgba(14, 30, 56, 0.1),
+    0 18px 40px -12px rgba(14, 30, 56, 0.34),
+    0 50px 100px -30px rgba(14, 30, 56, 0.55) !important;
+}
+.drawer-panel {
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.95),
+    -2px 0 4px rgba(14, 30, 56, 0.08),
+    -24px 0 50px -14px rgba(14, 30, 56, 0.34),
+    -60px 0 110px -34px rgba(14, 30, 56, 0.5) !important;
+}
+[data-theme="dark"] .modal-dialog, [data-theme="dark"] .drawer-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 122, 26, 0.1),
+    0 22px 50px -14px rgba(0, 0, 0, 0.85),
+    0 0 70px -24px rgba(255, 106, 0, 0.28) !important;
+}
+[data-theme="dark"] .drawer-panel {
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    0 0 0 1px rgba(255, 122, 26, 0.1),
+    -30px 0 60px -16px rgba(0, 0, 0, 0.85),
+    -20px 0 70px -26px rgba(255, 106, 0, 0.3) !important;
+}
+
+/* The drawer waits just off-screen while closed; its long shadow must not spill onto the page then. */
+.drawer-panel:not(.open), [data-theme="dark"] .drawer-panel:not(.open) { box-shadow: none !important; }
+
+/* ============================================================================================
+   Module hub tiles: on hover a tile rises straight up, nothing else moves
+   (no tilt, no sideways shift of the contents, no growing: the pointer position does not move the tile at all)
+   ============================================================================================ */
+@media (prefers-reduced-motion: no-preference) {
+  /* the entrance animation used to keep holding "transform: none" after it finished, which silently cancelled every hover
+     transform; `backwards` keeps the staggered entrance but lets go the moment the tile has landed */
+  .hub-grid .hub-tile { animation-fill-mode: backwards !important; }
+
+  /* the glare replaces a card's background image, so the tile repeats its own colour wash under it; on the hub the light is
+     fixed at the top edge (it does not follow the pointer) */
+  body .hub-tile.is-3d {
+    background-image:
+      radial-gradient(70% 55% at 50% 0%, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0) 70%),
+      radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--tile) 14%, transparent), transparent 62%),
+      linear-gradient(160deg, color-mix(in srgb, var(--tile) 7%, #FFFFFF) 0%, #FFFFFF 70%) !important;
+  }
+  [data-theme="dark"] body .hub-tile.is-3d {
+    background-image:
+      radial-gradient(70% 55% at 50% 0%, rgba(255, 150, 70, 0.25), rgba(255, 150, 70, 0) 70%),
+      linear-gradient(160deg, color-mix(in srgb, var(--tile, #FF7A1A) 20%, transparent), rgba(255, 255, 255, 0.02) 60%) !important;
+  }
+
+  /* straight up: one translateY, no rotation, no scale. (A plain ":hover" rule in glass.css and the tilt transform used to
+     decide this; both are overridden here.) */
+  .hub-grid .hub-tile:hover, .hub-grid .hub-tile.is-3d {
+    --t3-lift: -12px;
+    transform: translateY(var(--t3-lift)) !important;
+    z-index: 5;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.9) inset,
+      0 3px 6px rgba(14, 30, 56, 0.1),
+      0 22px 34px -12px color-mix(in srgb, var(--tile) 42%, rgba(14, 30, 56, 0.4)),
+      0 46px 70px -26px color-mix(in srgb, var(--tile) 36%, rgba(14, 30, 56, 0.35)) !important;
+  }
+  [data-theme="dark"] .hub-grid .hub-tile:hover, [data-theme="dark"] .hub-grid .hub-tile.is-3d {
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.12) inset,
+      0 3px 8px rgba(0, 0, 0, 0.6),
+      0 24px 40px -14px rgba(0, 0, 0, 0.85),
+      0 0 60px -14px color-mix(in srgb, var(--tile, #FF7A1A) 55%, transparent) !important;
+  }
+  .hub-grid .hub-tile { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms ease, background-color 200ms ease, border-color 200ms ease !important; }
+
+  /* the contents stay where they are; only the icon lifts a little off the face (straight up, like the tile) */
+  .hub-tile .hub-tile-icon, .hub-tile .hub-tile-title, .hub-tile .hub-tile-desc, .hub-tile .hub-tile-go, .hub-tile::after { translate: none !important; }
+  .hub-grid .hub-tile:hover .hub-tile-icon, .hub-grid .hub-tile.is-3d .hub-tile-icon {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 16px -6px color-mix(in srgb, var(--tile) 55%, rgba(14, 30, 56, 0.4));
+  }
+}

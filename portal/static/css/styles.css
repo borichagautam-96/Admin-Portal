@@ -168,10 +168,9 @@
 }
 
 html {
-  font-size: 14px;
+  font-size: 16px;                       /* was 14px: every rem-based size grows with it */
   scroll-behavior: smooth;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;    /* full-weight, hinted text (the old "antialiased" setting thins text on macOS) */
 }
 
 body {
@@ -323,7 +322,7 @@ button, input, select, textarea {
 }
 
 .nav-section-title {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -407,7 +406,7 @@ button, input, select, textarea {
 .nav-badge {
   padding: 2px 7px;
   border-radius: var(--radius-full);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 700;
   background-color: var(--bg-hover);
   color: var(--text-secondary);
@@ -425,12 +424,12 @@ button, input, select, textarea {
 }
 
 .nav-badge.badge-success {
-  background-color: #059669;
+  background-color: #047857;
   color: #FFFFFF;
 }
 
 .nav-badge.badge-warning {
-  background-color: #D97706;
+  background-color: #B45309;
   color: #FFFFFF;
 }
 
@@ -484,7 +483,7 @@ button, input, select, textarea {
 }
 
 .user-role-tag {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1327,7 +1326,7 @@ body.sidebar-collapsed .app-main {
 
 .auth-welcome-subtitle {
   font-size: clamp(0.78rem, 1.3vh, 0.84rem);
-  color: #64748B;
+  color: #54627A;
   margin: 0;
   line-height: 1.35;
 }
@@ -1430,7 +1429,7 @@ body.sidebar-collapsed .app-main {
 .auth-field-icon {
   position: absolute;
   left: 14px;
-  color: #94A3B8;
+  color: #5A6A80;
   pointer-events: none;
   transition: color 0.15s ease;
 }
@@ -1725,7 +1724,7 @@ body.sidebar-collapsed .app-main {
 }
 
 .auth-demo-empid {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 800;
   color: #0066CC;
   font-family: 'IBM Plex Mono', monospace;
@@ -1736,7 +1735,7 @@ body.sidebar-collapsed .app-main {
 }
 
 .auth-demo-name {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: #1E293B;
 }
@@ -1746,7 +1745,7 @@ body.sidebar-collapsed .app-main {
 }
 
 .auth-demo-role {
-  font-size: 0.64rem;
+  font-size: 0.75rem;
   color: #64748B;
 }
 

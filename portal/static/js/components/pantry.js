@@ -18,6 +18,7 @@ const PantryComponent = {
     internal_attendees: '',
     customer_attendees: '',
     visitor_attendees: '',
+    other_attendees: '',
     total_attendees: '',
     pantry_services: {},
     special_instructions: ''
@@ -29,10 +30,15 @@ const PantryComponent = {
   async init() {
     State.subscribe('viewChanged', (data) => {
       if (data.viewName === 'pantry') {
-        if (!this.editRequestId) {
+        if (!this.editRequestId && !this._keepForm) {
           this.resetForm();
         }
+        this._keepForm = false;
         this.render();
+      } else if (this.editRequestId) {
+        // left the form without saving: that edit is over. Coming back starts a fresh form; keeping the old one would show
+        // the previous request's numbers and a later Submit would quietly overwrite that request.
+        this.resetForm();
       }
     });
   },
@@ -74,9 +80,10 @@ const PantryComponent = {
     return text.includes('ALMOND') || text.includes('CASHEW') || text.includes('DRY_FRUIT') || text.includes('DRY FRUIT');
   },
 
-  loadForEdit(req) {
-    this.editRequestId = req.id;
-    this.editRequestNumber = req.request_number;
+  // asCopy: fill the form from an earlier request but start a NEW one ("Book again").
+  loadForEdit(req, asCopy = false) {
+    this.editRequestId = asCopy ? null : req.id;
+    this.editRequestNumber = asCopy ? null : req.request_number;
     const pr = req.pantry_request || {};
     const srvs = req.pantry_services || [];
 
@@ -91,6 +98,7 @@ const PantryComponent = {
       internal_attendees: pr.internal_attendees || req.internal_attendees || 0,
       customer_attendees: pr.customer_attendees || req.customer_attendees || 0,
       visitor_attendees: pr.visitor_attendees || req.visitor_attendees || 0,
+      other_attendees: pr.other_attendees || req.other_attendees || 0,
       total_attendees: pr.total_attendees || req.total_attendees || 1,
       tea_serving_time: pr.tea_serving_time || req.start_time || '11:00',
       tea_frequency: pr.tea_frequency || 1,
@@ -102,6 +110,10 @@ const PantryComponent = {
       this.formData.pantry_services[s.service_type] = s.quantity;
     });
 
+    if (asCopy) {
+      this.formData.request_date = State.todayKey();
+      this._keepForm = true;
+    }
     State.setView('pantry');
   },
 
@@ -120,6 +132,7 @@ const PantryComponent = {
       internal_attendees: '',
       customer_attendees: '',
       visitor_attendees: '',
+      other_attendees: '',
       total_attendees: '',
       tea_serving_time: '',
       tea_frequency: 1,
@@ -185,17 +198,18 @@ const PantryComponent = {
 
             <div class="form-group">
               <label class="form-label">Time From <span class="required">*</span></label>
-              <input type="time" class="form-input" id="panStartTime" value="${esc(f.start_time || '')}">
+              <input type="time" class="form-input" id="panStartTime" min="08:30" max="17:30" value="${esc(f.start_time || '')}">
+              <span class="form-help">Pantry service hours: 8:30 AM to 5:30 PM</span>
             </div>
 
             <div class="form-group">
               <label class="form-label">Time To <span class="required">*</span></label>
-              <input type="time" class="form-input" id="panEndTime" value="${esc(f.end_time || '')}">
+              <input type="time" class="form-input" id="panEndTime" min="08:30" max="17:30" value="${esc(f.end_time || '')}">
             </div>
 
             <div class="form-group">
               <label class="form-label">Time of Tea / Beverage Serving</label>
-              <input type="time" class="form-input" id="panTeaTime" value="${esc(f.tea_serving_time || f.start_time || '')}">
+              <input type="time" class="form-input" id="panTeaTime" min="08:30" max="17:30" value="${esc(f.tea_serving_time || f.start_time || '')}">
             </div>
 
             <div class="form-group">
@@ -224,6 +238,11 @@ const PantryComponent = {
             <div class="form-group">
               <label class="form-label">Visitor Guests</label>
               <input type="number" min="0" class="form-input" id="panVisitorAtt" value="${f.visitor_attendees !== undefined && f.visitor_attendees !== null ? esc(f.visitor_attendees) : ''}" placeholder="0">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Other than Customers</label>
+              <input type="number" min="0" class="form-input" id="panOtherAtt" value="${f.other_attendees !== undefined && f.other_attendees !== null && f.other_attendees !== 0 ? esc(f.other_attendees) : ''}" placeholder="0">
+              <span class="form-help">Guests who are neither customers nor visitors</span>
             </div>
             <div class="form-group">
               <label class="form-label">Total Attendees (Auto-calculated)</label>
@@ -423,12 +442,14 @@ const PantryComponent = {
     const internal = parseInt(document.getElementById('panInternalAtt')?.value || 0);
     const customer = parseInt(document.getElementById('panCustomerAtt')?.value || 0);
     const visitor = parseInt(document.getElementById('panVisitorAtt')?.value || 0);
-    const total = Math.max(0, internal) + Math.max(0, customer) + Math.max(0, visitor);
+    const other = parseInt(document.getElementById('panOtherAtt')?.value || 0);
+    const total = Math.max(0, internal) + Math.max(0, customer) + Math.max(0, visitor) + Math.max(0, other);
 
     const prevCustomer = this.formData.customer_attendees || 0;
     this.formData.internal_attendees = internal;
     this.formData.customer_attendees = customer;
     this.formData.visitor_attendees = visitor;
+    this.formData.other_attendees = other;
     this.formData.total_attendees = total;
 
     const totalInput = document.getElementById('panTotalAtt');
@@ -504,7 +525,8 @@ const PantryComponent = {
     this.formData.internal_attendees = parseInt(document.getElementById('panInternalAtt')?.value || 0);
     this.formData.customer_attendees = parseInt(document.getElementById('panCustomerAtt')?.value || 0);
     this.formData.visitor_attendees = parseInt(document.getElementById('panVisitorAtt')?.value || 0);
-    this.formData.total_attendees = this.formData.internal_attendees + this.formData.customer_attendees + this.formData.visitor_attendees;
+    this.formData.other_attendees = parseInt(document.getElementById('panOtherAtt')?.value || 0);
+    this.formData.total_attendees = this.formData.internal_attendees + this.formData.customer_attendees + this.formData.visitor_attendees + this.formData.other_attendees;
     this.formData.special_instructions = document.getElementById('panInstructions')?.value || '';
   },
 
@@ -525,8 +547,19 @@ const PantryComponent = {
       State.showToast('Please select a Date.', 'error');
       return;
     }
+    // Pantry service runs 08:30-17:30 only (the server checks the same)
+    const OPEN = '08:30', CLOSE = '17:30';
+    if (this.formData.start_time < OPEN || this.formData.end_time > CLOSE) {
+      State.showToast('Pantry service is available only between 8:30 AM and 5:30 PM.', 'error');
+      return;
+    }
     if (this.formData.start_time >= this.formData.end_time) {
       State.showToast('End time must be after Start time.', 'error');
+      return;
+    }
+    const teaTime = this.formData.tea_serving_time;
+    if (teaTime && (teaTime < OPEN || teaTime > CLOSE)) {
+      State.showToast('Tea / beverage serving must be between 8:30 AM and 5:30 PM.', 'error');
       return;
     }
     if (this.formData.total_attendees <= 0) {
@@ -579,6 +612,7 @@ const PantryComponent = {
       internal_attendees: this.formData.internal_attendees,
       customer_attendees: this.formData.customer_attendees,
       visitor_attendees: this.formData.visitor_attendees,
+      other_attendees: this.formData.other_attendees || 0,
       total_attendees: this.formData.total_attendees,
       tea_serving_time: this.formData.tea_serving_time,
       tea_frequency: this.formData.tea_frequency,
@@ -611,6 +645,8 @@ const PantryComponent = {
     if (internalInput) internalInput.addEventListener('input', () => this.handleAttendeesChange());
     if (customerInput) customerInput.addEventListener('input', () => this.handleAttendeesChange());
     if (visitorInput) visitorInput.addEventListener('input', () => this.handleAttendeesChange());
+    const otherInput = document.getElementById('panOtherAtt');
+    if (otherInput) otherInput.addEventListener('input', () => this.handleAttendeesChange());
 
     const submitBtn = document.getElementById('panSubmitBtn');
     const draftBtn = document.getElementById('panDraftBtn');

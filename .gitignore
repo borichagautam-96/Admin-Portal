@@ -8,3 +8,10 @@ certs/
 __pycache__/
 *.pyc
 .claude/
+
+# files people attach to requests (kept next to the database)
+attachments/
+# release build output
+dist/
+deploy/seed/
+backups/

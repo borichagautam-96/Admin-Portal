@@ -206,7 +206,8 @@ const UserManagementComponent = {
     const body = document.getElementById('umTableBody');
     if (body) body.innerHTML = this.renderRows();
     document.querySelectorAll('.um-tab').forEach(btn => {
-      const f = (btn.getAttribute('onclick') || '').match(/setFilter\('(\w+)'\)/);
+      // markup uses data-onclick (CSP-safe handlers); the old 'onclick' lookup never matched
+      const f = (btn.getAttribute('data-onclick') || btn.getAttribute('onclick') || '').match(/setFilter\('(\w+)'\)/);
       btn.classList.toggle('active', f && f[1] === filter);
     });
   },

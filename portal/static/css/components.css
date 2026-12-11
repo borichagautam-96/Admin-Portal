@@ -49,11 +49,11 @@
 }
 
 .btn-success {
-  background-color: #059669;
+  background-color: #047857;
   color: white;
 }
 .btn-success:hover:not(:disabled) {
-  background-color: #047857;
+  background-color: #065F46;
 }
 
 .btn-danger {
@@ -337,13 +337,13 @@
 }
 
 .step-item.completed {
-  color: #059669;
+  color: #047857;
 }
 
 .step-item.completed .step-number {
   background-color: #ECFDF5;
   border-color: #059669;
-  color: #059669;
+  color: #047857;
 }
 
 .wizard-body {
@@ -457,7 +457,7 @@
 .availability-matrix-table th {
   background-color: var(--bg-subtle);
   padding: 8px 4px;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 700;
   /* Times sit on the gridline (left edge of the column they start), so a
      selection bar ends exactly under its end time instead of one column short. */
@@ -502,7 +502,7 @@
   height: 40px;
   padding: 2px 4px;
   border-radius: var(--radius-sm);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 600;
   display: flex;
   flex-direction: column;
@@ -597,7 +597,7 @@
 }
 
 .matrix-slot-pill .slot-booker-name {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -868,7 +868,7 @@
   gap: 5px;
   padding: 3px 9px;
   border-radius: var(--radius-full);
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -944,7 +944,7 @@
   gap: 4px;
   background-color: #EDE9FE;
   color: #5B21B6;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: var(--radius-full);
@@ -1016,7 +1016,7 @@
   color: #92400E;
   border: 1px solid #FCD34D;
   border-radius: var(--radius-full);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
   padding: 1px 6px;
   margin-left: 6px;
@@ -1028,7 +1028,7 @@
   gap: 4px;
   padding: 2px 7px;
   border-radius: var(--radius-sm);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
@@ -1202,7 +1202,7 @@
 }
 
 .detail-label {
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   font-weight: 500;
 }
@@ -1277,7 +1277,7 @@
 }
 
 .notif-time {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
@@ -1654,7 +1654,7 @@
 }
 
 .um-tab-count {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   padding: 1px 8px;
   border-radius: var(--radius-full);
@@ -1691,7 +1691,7 @@
 .um-table thead th {
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--text-muted);
   background-color: var(--bg-subtle);
@@ -1746,7 +1746,7 @@
   display: inline-block;
   padding: 3px 11px;
   border-radius: var(--radius-full);
-  font-size: 0.73rem;
+  font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1763,7 +1763,7 @@
   display: inline-block;
   padding: 3px 11px;
   border-radius: var(--radius-full);
-  font-size: 0.73rem;
+  font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1915,7 +1915,7 @@ input.tp-companion::placeholder {
 
 .tp-col-label {
   text-align: center;
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;

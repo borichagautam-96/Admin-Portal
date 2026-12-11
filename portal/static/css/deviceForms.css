@@ -16,11 +16,11 @@
 .df-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .df-card-title { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; color: var(--text-main); }
 .df-sec-title {
-  font-size: 0.74rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--primary); margin: 18px 0 10px;
 }
 .df-card > .df-sec-title:first-child, .df-card-head + .df-sec-title { margin-top: 4px; }
-.df-sub { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin: 18px 0 8px; }
+.df-sub { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin: 18px 0 8px; }
 .df-note {
   margin-top: 16px; padding: 12px 14px; border-radius: var(--radius-md); background: #EEF4FB; border: 1px solid #D6E4F4;
   color: #1E3A5F; font-size: 0.86rem;
@@ -77,10 +77,10 @@
 .df-btn-sm { padding: 5px 12px; font-size: 0.78rem; }
 .df-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--primary); }
 .df-link:hover { text-decoration: underline; }
-.df-vend { display: block; font-size: 0.72rem; margin-top: 2px; }
+.df-vend { display: block; font-size: 0.75rem; margin-top: 2px; }
 
 /* ---- validity pills ---- */
-.df-vpill { display: inline-flex; padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; border: 1px solid transparent; }
+.df-vpill { display: inline-flex; padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; border: 1px solid transparent; }
 .df-v-valid { background: #E6F4EC; border-color: #A8D8BC; color: #14653A; }
 .df-v-expiring { background: #FEF3C7; border-color: #F5D77A; color: #8A5A00; }
 .df-v-expired { background: #FDE8E8; border-color: #F2B1B1; color: #9B1C1C; }
@@ -92,7 +92,7 @@
 .df-approver { max-width: 460px; }
 .df-rows-scroll { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); margin-top: 6px; }
 .df-rows-table { width: 100%; border-collapse: collapse; min-width: 1100px; font-size: 0.84rem; }
-.df-rows-table th { background: var(--bg-subtle); text-align: left; padding: 9px 10px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); border-bottom: 1px solid var(--border-subtle); }
+.df-rows-table th { background: var(--bg-subtle); text-align: left; padding: 9px 10px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); border-bottom: 1px solid var(--border-subtle); }
 .df-rows-table td { padding: 4px 6px; border-bottom: 1px solid var(--border-subtle); }
 .df-readonly td { padding: 8px 10px; }
 .df-ser { width: 40px; text-align: center; color: var(--text-muted); font-weight: 700; }
@@ -151,7 +151,7 @@
 .dfd-lh img { height: 54px; }
 .dfd-org { font-size: 19px; font-weight: 700; color: #0B2F66; line-height: 1.15; }
 .dfd-site { font-size: 13px; color: #333; }
-.dfd-meta { margin-left: auto; text-align: right; font-size: 11px; color: #444; font-family: "Segoe UI", Arial, sans-serif; }
+.dfd-meta { margin-left: auto; text-align: right; font-size: 12px; color: #444; font-family: "Segoe UI", Arial, sans-serif; }
 .dfd-pn { font-weight: 700; color: #0B2F66; }
 .dfd-title { text-align: center; font-weight: 700; font-size: 16px; margin: 14px 0 4px; text-decoration: underline; }
 .dfd-sub { text-align: center; font-size: 13px; margin-bottom: 14px; }
@@ -172,7 +172,7 @@
 .dfd-sign { display: flex; justify-content: space-between; margin-top: 26px; font-size: 13.5px; }
 .dfd-center { text-align: center; }
 .dfd-b { font-weight: 700; }
-.dfd-foot { margin-top: 18px; font-size: 11px; color: #666; text-align: center; font-family: "Segoe UI", Arial, sans-serif; }
+.dfd-foot { margin-top: 18px; font-size: 12px; color: #666; text-align: center; font-family: "Segoe UI", Arial, sans-serif; }
 .dfd-stamp { margin-top: 22px; border: 2px solid #15803D; border-radius: 8px; padding: 12px 14px; font-family: "Segoe UI", Arial, sans-serif; background: #F0FDF4; color: #14532D; }
 .dfd-stamp.st-rejected { border-color: #B91C1C; background: #FEF2F2; color: #7F1D1D; }
 .dfd-stamp.st-returned { border-color: #B45309; background: #FFFBEB; color: #78350F; }
@@ -226,9 +226,10 @@
 .dfe-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .dfe-field.is-wide { grid-column: 1 / -1; }
 .dfe-label { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
-.dfe-req { color: #DC2626; }
-.dfe-hint { font-size: 0.74rem; color: var(--text-muted); }
+.dfe-req { color: #C81E1E; }
+.dfe-hint { font-size: 0.75rem; color: var(--text-muted); }
 .dfe-input { height: 42px; border-radius: 10px; }
+.dfe-fixed { display: flex; align-items: center; background: var(--bg-subtle, #F1F5F9); color: var(--df-c, var(--primary)); font-weight: 700; cursor: default; user-select: text; }
 .dfe-input:focus { border-color: var(--df-c, var(--primary)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--df-c, var(--primary)) 16%, transparent); outline: none; }
 
 .dfe-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 42px; }
@@ -238,7 +239,7 @@
 }
 .dfe-chip:hover { border-color: var(--df-c); color: var(--df-c); }
 .dfe-chip.is-on { background: var(--df-c); border-color: var(--df-c); color: #FFFFFF; }
-.dfe-chip-sm { padding: 3px 11px; font-size: 0.74rem; }
+.dfe-chip-sm { padding: 3px 11px; font-size: 0.75rem; }
 
 .dfe-persons { display: flex; flex-direction: column; gap: 14px; }
 .dfe-person { border: 1px solid var(--border-subtle); border-radius: 14px; padding: 16px; background: color-mix(in srgb, var(--df-t) 45%, var(--bg-surface)); }
@@ -265,18 +266,21 @@
 .dfe-avatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--df-t); color: var(--df-c); font-weight: 700; font-size: 0.85rem; }
 .dfe-appr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dfe-appr-text strong { font-size: 0.88rem; }
+.dfe-role { align-self: flex-start; margin: 2px 0 3px; padding: 1px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; color: var(--df-c); background: var(--df-t); }
 .dfe-appr-text small { font-size: 0.76rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dfe-tick { flex: none; display: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--df-c); color: #FFFFFF; }
 .dfe-appr.is-on .dfe-tick { display: grid; }
 
+/* Cancel / Save Draft / Submit: part of the page, at the end of the form. (It used to float over the bottom of the screen and cover the
+   fields scrolling underneath it.) */
 .dfe-bar {
-  position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px;
-  border: 1px solid var(--border-subtle); background: color-mix(in srgb, var(--bg-surface) 92%, transparent); backdrop-filter: blur(8px);
-  box-shadow: 0 10px 28px -12px rgba(19, 28, 43, 0.3);
+  position: static; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px;
+  border: 1px solid var(--border-subtle); background: var(--bg-surface);
+  box-shadow: 0 1px 2px rgba(19, 28, 43, 0.06);
 }
 
 .dfe-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow-xs); }
-.dfe-card-title { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 12px; }
+.dfe-card-title { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 12px; }
 .dfe-tip { background: color-mix(in srgb, var(--df-t) 55%, var(--bg-surface)); border-color: color-mix(in srgb, var(--df-c) 20%, var(--border-subtle)); }
 .dfe-tip p { margin: 0; font-size: 0.84rem; color: var(--text-secondary); line-height: 1.5; }
 .dfe-meter { height: 8px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; }
@@ -290,7 +294,7 @@
 .dfe-list .is-done .dfe-check::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid #FFFFFF; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .dfe-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 0.82rem; color: var(--text-secondary); }
 .dfe-steps li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; }
-.dfe-steps li span { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--bg-subtle); font-size: 0.72rem; font-weight: 700; color: var(--text-main); }
+.dfe-steps li span { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--bg-subtle); font-size: 0.75rem; font-weight: 700; color: var(--text-main); }
 
 @media (prefers-reduced-motion: no-preference) {
   .dfe-meter span { transition: width 320ms var(--ease-out); }
@@ -327,11 +331,11 @@
 .df-tab-ind { position: absolute; z-index: 0; border-radius: var(--radius-md); background: var(--primary); box-shadow: var(--shadow-sm); pointer-events: none; }
 
 /* ---- section finished: its number becomes a tick ---- */
-.dfe-sec.is-done .dfe-num { position: relative; font-size: 0; background: #1F9D63; }
+.dfe-sec.is-done .dfe-num { position: relative; font-size: 0; background: #17804F; }
 .dfe-sec.is-done .dfe-num::after { content: ""; position: absolute; left: 11px; top: 6px; width: 6px; height: 11px; border: solid #FFFFFF; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 
 /* ---- field checks ---- */
-.dfe-error { font-size: 0.74rem; font-weight: 600; color: #B91C1C; }
+.dfe-error { font-size: 0.75rem; font-weight: 600; color: #B91C1C; }
 .dfe-field.is-invalid input, .dfe-field.is-invalid select { border-color: #DC2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12); }
 .dfe-field.is-valid input { border-color: #1F9D63; box-shadow: inset 0 -2px 0 #1F9D63; }
 .dfe-agree.is-invalid, .dfe-appr-grid.is-invalid { outline: 2px solid #DC2626; outline-offset: 3px; border-radius: 12px; }
@@ -457,3 +461,9 @@
 @media print {
   .df-doc-overlay, .dfd-sheet, .dfd-sig { animation: none !important; clip-path: none !important; }
 }
+
+/* A waiting form whose Department Head can no longer approve it */
+.df-stuck-tag { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600;
+  background: #FEF3C7; color: #78350F; border: 1px solid #FCD34D; white-space: nowrap; }
+.df-stuck-note { margin: 12px 0 0; }
+.df-reassign .form-group { max-width: 520px; }

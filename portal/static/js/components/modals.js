@@ -47,6 +47,8 @@ const ModalsComponent = {
     if (bodyEl) bodyEl.innerHTML = bodyHtml;
     if (footerEl) footerEl.innerHTML = footerButtonsHtml || '';
 
+    clearTimeout(this._closeTimer);            // opened again while the last one was still sinking away
+    overlay?.classList.remove('is-closing');
     overlay?.classList.add('active');
   },
 
@@ -86,8 +88,16 @@ const ModalsComponent = {
     }
   },
 
+  // The dialog sinks back for 200 ms (CSS: .is-closing) before it is really closed. Opening another one in that time
+  // (showModal) cancels the pending close, so a "confirm, then show the next dialog" flow is not cut short.
   closeModal() {
-    document.getElementById('universalModalOverlay')?.classList.remove('active');
+    const overlay = document.getElementById('universalModalOverlay');
+    if (!overlay || !overlay.classList.contains('active')) return;
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    clearTimeout(this._closeTimer);
+    if (calm) { overlay.classList.remove('active', 'is-closing'); return; }
+    overlay.classList.add('is-closing');
+    this._closeTimer = setTimeout(() => overlay.classList.remove('active', 'is-closing'), 200);
   },
 
   // 1. Approve Modal
@@ -275,54 +285,71 @@ const ModalsComponent = {
     }
   },
 
-  // 6. Upload Attachment Modal
+  // 6. Upload Attachment Modal: pick a real file from this computer
+  attachmentRules: {
+    maxBytes: 5 * 1024 * 1024,
+    extensions: ['.pdf', '.png', '.jpg', '.jpeg', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.csv', '.txt']
+  },
+
   openAttachmentModal(reqId) {
     const body = `
-      <div class="form-grid">
-        <div class="form-group full-width">
-          <label class="form-label">Document Name <span class="required">*</span></label>
-          <input type="text" class="form-input" id="attFileName" placeholder="e.g. VIP_Seating_Plan.pdf" value="Event_Document.pdf">
-        </div>
-        <div class="form-group">
-          <label class="form-label">File Type</label>
-          <select class="form-select" id="attFileType">
-            <option value="application/pdf">PDF Document (.pdf)</option>
-            <option value="image/png">PNG Image (.png)</option>
-            <option value="image/jpeg">JPEG Image (.jpg)</option>
-            <option value="application/vnd.ms-excel">Excel Spreadsheet (.xlsx)</option>
-            <option value="application/msword">Word Document (.docx)</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Simulated Size</label>
-          <input type="text" class="form-input" id="attFileSize" value="1.8 MB">
-        </div>
+      <div class="form-group full-width">
+        <label class="form-label" for="attFile">File <span class="required">*</span></label>
+        <input type="file" class="form-input att-file-input" id="attFile" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt" data-onchange="ModalsComponent.attachmentChosen()">
+        <div class="att-file-info" id="attFileInfo" role="status">Nothing chosen yet.</div>
+        <div class="att-file-hint">PDF, PNG/JPG images, Word, Excel, PowerPoint, CSV or text. Up to 5 MB.</div>
       </div>
     `;
     const footer = `
       <button class="btn btn-secondary" data-onclick="ModalsComponent.closeModal()">Cancel</button>
-      <button class="btn btn-primary" data-onclick="ModalsComponent.submitAttachment(${jsArg(reqId)})">Upload Document</button>
+      <button class="btn btn-primary" id="attUploadBtn" data-onclick="ModalsComponent.submitAttachment(${jsArg(reqId)})">Upload Document</button>
     `;
     this.showModal('Attach Supporting Document', body, footer);
   },
 
-  async submitAttachment(reqId) {
-    const name = document.getElementById('attFileName')?.value.trim();
-    const type = document.getElementById('attFileType')?.value;
-    const size = document.getElementById('attFileSize')?.value;
+  // null when the file is acceptable, otherwise the sentence to show (the server checks again; this saves a round trip)
+  attachmentProblem(file) {
+    const rules = this.attachmentRules;
+    const dot = file.name.lastIndexOf('.');
+    const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : '';
+    if (!rules.extensions.includes(ext)) return 'That file type is not allowed. Choose a PDF, image, Word, Excel, PowerPoint, CSV or text file.';
+    if (file.size === 0) return 'That file is empty.';
+    if (file.size > rules.maxBytes) return `That file is ${(file.size / 1048576).toFixed(1)} MB. The limit is 5 MB.`;
+    return null;
+  },
 
-    if (!name) {
-      State.showToast('Please enter a document name.', 'error');
+  attachmentChosen() {
+    const file = document.getElementById('attFile')?.files?.[0];
+    const info = document.getElementById('attFileInfo');
+    if (!info) return;
+    if (!file) { info.textContent = 'Nothing chosen yet.'; info.classList.remove('is-bad'); return; }
+    const problem = this.attachmentProblem(file);
+    info.classList.toggle('is-bad', Boolean(problem));
+    info.textContent = problem || `${file.name} (${file.size >= 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(file.size / 1024)) + ' KB'})`;
+  },
+
+  async submitAttachment(reqId) {
+    const file = document.getElementById('attFile')?.files?.[0];
+    if (!file) {
+      State.showToast('Choose a file to upload.', 'error');
+      return;
+    }
+    const problem = this.attachmentProblem(file);
+    if (problem) {
+      State.showToast(problem, 'error');
       return;
     }
 
+    const btn = document.getElementById('attUploadBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
     try {
-      await API.uploadAttachment(reqId, name, size, type);
+      await API.uploadAttachment(reqId, file);
       State.showToast('Document attached successfully!', 'success');
       this.closeModal();
       window.RequestsComponent?.openRequestDrawer(reqId);
     } catch (e) {
       State.showToast(e.message || 'Failed to attach document', 'error');
+      if (btn) { btn.disabled = false; btn.textContent = 'Upload Document'; }
     }
   },
 
@@ -364,6 +391,11 @@ const ModalsComponent = {
         <div class="form-group">
           <label class="form-label">Badge Color</label>
           <input type="color" class="form-input" id="newRoomColor" value="#2563EB" style="height: 42px; padding: 2px;">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Almond &amp; Cashew Bowls</label>
+          <input type="number" min="0" max="200" class="form-input" id="newRoomBowls" value="0">
+          <span class="form-help">Bowls served in this room when customers attend (0 = chosen by the person booking)</span>
         </div>
         <div class="form-group full-width">
           <label class="form-label">Features & Facilities of Conference Room</label>
@@ -429,6 +461,11 @@ const ModalsComponent = {
           <label class="form-label">Badge Color</label>
           <input type="color" class="form-input" id="editRoomColor" value="${esc(room.color_code || '#2563EB')}" style="height: 42px; padding: 2px;">
         </div>
+        <div class="form-group">
+          <label class="form-label">Almond &amp; Cashew Bowls</label>
+          <input type="number" min="0" max="200" class="form-input" id="editRoomBowls" value="${esc(room.cashew_bowls || 0)}">
+          <span class="form-help">Bowls served in this room when customers attend (0 = chosen by the person booking)</span>
+        </div>
         <div class="form-group full-width">
           <label class="form-label">Features & Facilities of Conference Room</label>
           <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 4px; max-height: 150px; overflow-y: auto; background-color: var(--bg-subtle); padding: 10px; border-radius: var(--radius-md);">
@@ -456,6 +493,7 @@ const ModalsComponent = {
     const location = document.getElementById('editRoomLoc')?.value.trim();
     const capacity = parseInt(document.getElementById('editRoomCap')?.value || 10);
     const color = document.getElementById('editRoomColor')?.value || '#2563EB';
+    const cashewBowls = parseInt(document.getElementById('editRoomBowls')?.value || 0) || 0;
 
     const checkedFeatures = Array.from(document.querySelectorAll('input[name="editRoomFeaturesCheck"]:checked')).map(cb => cb.value);
     const extraFeatures = document.getElementById('editRoomExtraFeatures')?.value.split(',').map(s => s.trim()).filter(Boolean) || [];
@@ -473,7 +511,8 @@ const ModalsComponent = {
         location: location,
         capacity: capacity,
         facilities: allFeatures,
-        color_code: color
+        color_code: color,
+        cashew_bowls: cashewBowls
       });
 
       State.showToast(`Conference Room '${name}' updated successfully!`, 'success');
@@ -493,6 +532,7 @@ const ModalsComponent = {
     const location = document.getElementById('newRoomLoc')?.value.trim();
     const capacity = parseInt(document.getElementById('newRoomCap')?.value || 10);
     const color = document.getElementById('newRoomColor')?.value || '#2563EB';
+    const cashewBowls = parseInt(document.getElementById('newRoomBowls')?.value || 0) || 0;
 
     const checkedFeatures = Array.from(document.querySelectorAll('input[name="roomFeaturesCheck"]:checked')).map(cb => cb.value);
     const extraFeatures = document.getElementById('newRoomExtraFeatures')?.value.split(',').map(s => s.trim()).filter(Boolean) || [];
@@ -510,7 +550,8 @@ const ModalsComponent = {
         location: location,
         capacity: capacity,
         facilities: allFeatures.length > 0 ? allFeatures : ['Display Screen', 'Video Conferencing', 'Whiteboard'],
-        color_code: color
+        color_code: color,
+        cashew_bowls: cashewBowls
       });
 
       State.showToast(`Conference Room '${name}' created!`, 'success');

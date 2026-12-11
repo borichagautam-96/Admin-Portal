@@ -5,6 +5,7 @@ status transitions, task generation, and audit logging.
 """
 
 import unittest
+from unittest import mock
 import urllib.request
 import urllib.parse
 import http.cookiejar
@@ -690,7 +691,8 @@ class PortalBackendTests(unittest.TestCase):
         self.assertEqual(res['user']['employee_id'], 'EMP101')
         self.assertEqual(res['user']['name'], 'Rahul Sharma')
 
-        # 2. An ID that has no account must be refused (nobody is auto-registered)
+        # 2. An ID that has no account must be refused (development mode checks no password, so it never creates accounts;
+        #    real domain logins create one automatically, see test_ldap_login.py and test_production_seed.py)
         status, res = self.api_post("/api/auth/login", {
             'employee_id': '20036997',
             'password': 'password123'

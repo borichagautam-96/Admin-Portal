@@ -386,6 +386,34 @@ class SecurityTests(unittest.TestCase):
                               {'action': 'APPROVE', 'items': [{'id': line['id'], 'approved_qty': 2}]})
         self.assertEqual(st, 200, d)
 
+    def test_stationery_steps_only_go_forward(self):
+        """A requirement is approved once, then issued, then closed; a step that is behind it (or not yet reached) is refused."""
+        owner = as_user('EMP101'); staff = as_user('ADM201')
+        st, items, _ = owner.get('/api/stationery/items')
+        st, d, _ = owner.post('/api/stationery/requirements', {
+            'project_debit_code': 'SEC-STN', 'delivery_location': 'Powai',
+            'items': [{'stationery_item_id': items['items'][0]['id'], 'requested_qty': 4}]})
+        rid = d['requirement_id']
+        url = f'/api/stationery/requirements/{rid}/action'
+        line = staff.get(f'/api/stationery/requirements/{rid}')[1]['requirement']['items'][0]
+        approve = {'action': 'APPROVE', 'items': [{'id': line['id'], 'approved_qty': 3}]}
+        issue = {'action': 'ISSUE', 'items': [{'id': line['id'], 'issued_qty': 3}]}
+
+        self.assertEqual(staff.post(url, issue)[0], 409, "nothing to issue before it is approved")
+        self.assertEqual(staff.post(url, {'action': 'COMPLETE'})[0], 409, "cannot close what was never issued")
+        self.assertEqual(staff.post(url, approve)[0], 200)
+        st, d, _ = staff.post(url, approve)
+        self.assertEqual(st, 409, "an approved requirement cannot be approved again")
+        self.assertIn('already partially approved', d['error'])
+        self.assertEqual(staff.post(url, issue)[0], 200)
+        for again in (approve, {'action': 'REJECT', 'reason': 'x'}):
+            self.assertEqual(staff.post(url, again)[0], 409, f"{again['action']} after issuing")
+        self.assertEqual(staff.post(url, {'action': 'COMPLETE'})[0], 200)
+        for late in (approve, issue, {'action': 'REJECT', 'reason': 'x'}, {'action': 'COMPLETE'}):
+            self.assertEqual(staff.post(url, late)[0], 409, f"{late['action']} on a closed requirement")
+        st, d, _ = staff.get(f'/api/stationery/requirements/{rid}')
+        self.assertEqual(d['requirement']['status'], 'COMPLETED', "the status never moves backwards")
+
     def test_double_booking_override_is_staff_only(self):
         owner = as_user('EMP101'); other = as_user('EMP102')
         day = self.tomorrow(9)

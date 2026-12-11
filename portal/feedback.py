@@ -39,6 +39,11 @@ AREAS = {
     'notifications': 'Notifications & e-mails',
     'other': 'Something else',
 }
+# which part of the portal feedback about a request belongs to
+REQUEST_TYPE_AREAS = {
+    'CONFERENCE_ROOM': 'conference', 'PANTRY': 'pantry', 'FLAG_OFF': 'flagoff', 'FAT': 'fat',
+    'INDUSTRIAL_VISIT': 'industrialVisit', 'STATIONERY': 'stationery',
+}
 STATUSES = {
     'new': 'New',
     'in_review': 'In review',
@@ -84,6 +89,12 @@ def init_tables(conn):
         updated_at TEXT NOT NULL
     )""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback (status, created_at)")
+    # feedback given from My Requests belongs to that request
+    try:
+        conn.execute("ALTER TABLE feedback ADD COLUMN request_id INTEGER")
+    except Exception:
+        pass
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_request ON feedback (request_id)")
     conn.commit()
 
 
@@ -149,7 +160,41 @@ def _meta(conn, user):
     }
 
 
+def _own_request(conn, user, request_id):
+    """The request feedback is about: it must be the sender's own, and it must have been submitted."""
+    try:
+        request_id = int(request_id)
+    except (TypeError, ValueError):
+        raise Problem("Unknown request.")
+    row = conn.execute("SELECT id, request_number, request_type, status, created_by_id FROM requests WHERE id = ?",
+                       (request_id,)).fetchone()
+    if not row or row['created_by_id'] != user['id']:
+        raise Problem("Request not found.", 404)
+    if row['status'] == 'DRAFT':
+        raise Problem("Submit the request first; feedback can be given once it has been sent.")
+    return row
+
+
+def request_feedback(conn, request_id):
+    """The feedback already sent about a request (the newest one), or None. Used by the request screen."""
+    row = conn.execute("""SELECT id, reference_no, rating, category, subject, message, status, created_at
+                           FROM feedback WHERE request_id = ? ORDER BY id DESC LIMIT 1""", (request_id,)).fetchone()
+    if not row:
+        return None
+    d = dict(row)
+    d['category_label'] = CATEGORIES.get(d['category'], d['category'])
+    d['status_label'] = STATUSES.get(d['status'], d['status'])
+    return d
+
+
 def _create(conn, user, body):
+    linked = None
+    if body.get('request_id') not in (None, ''):
+        # feedback about one request: the area follows the request, and one message per request is enough
+        linked = _own_request(conn, user, body.get('request_id'))
+        if conn.execute("SELECT 1 FROM feedback WHERE request_id = ? AND user_id = ?", (linked['id'], user['id'])).fetchone():
+            raise Problem("You have already sent feedback for %s. Thank you!" % linked['request_number'], 409)
+        body = dict(body, area=REQUEST_TYPE_AREAS.get(linked['request_type'], 'requests'))
     category = str(body.get('category') or '')
     area = str(body.get('area') or '')
     if category not in CATEGORIES:
@@ -175,9 +220,10 @@ def _create(conn, user, body):
         raise Problem("You have sent %d feedback messages today. Please try again tomorrow." % DAILY_LIMIT, 429)
 
     now = _now()
-    cur = conn.execute("""INSERT INTO feedback (user_id, category, area, rating, subject, message, status, created_at, updated_at)
-                          VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?)""",
-                       (user['id'], category, area, rating, subject, message, now, now))
+    cur = conn.execute("""INSERT INTO feedback (user_id, category, area, rating, subject, message, status, created_at, updated_at,
+                                                  request_id)
+                          VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?)""",
+                       (user['id'], category, area, rating, subject, message, now, now, linked['id'] if linked else None))
     reference = 'FB-%d-%04d' % (datetime.now().year, cur.lastrowid)
     conn.execute("UPDATE feedback SET reference_no = ? WHERE id = ?", (reference, cur.lastrowid))
     conn.commit()
@@ -224,14 +270,15 @@ def _list(conn, user, query):
     if term:
         like = '%' + term.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
         where.append("(f.subject LIKE ? ESCAPE '\\' OR f.message LIKE ? ESCAPE '\\' OR f.reference_no LIKE ? ESCAPE '\\' "
-                     "OR u.name LIKE ? ESCAPE '\\' OR u.employee_id LIKE ? ESCAPE '\\')")
-        params += [like] * 5
+                     "OR u.name LIKE ? ESCAPE '\\' OR u.employee_id LIKE ? ESCAPE '\\' OR rq.request_number LIKE ? ESCAPE '\\')")
+        params += [like] * 6
     clause = ('WHERE ' + ' AND '.join(where)) if where else ''
 
     rows = conn.execute("""
         SELECT f.*, u.name AS user_name, u.employee_id AS user_ps, d.department_name AS user_department,
-               h.name AS handled_by_name
+               h.name AS handled_by_name, rq.request_number AS request_number
         FROM feedback f
+        LEFT JOIN requests rq ON rq.id = f.request_id
         LEFT JOIN users u ON u.id = f.user_id
         LEFT JOIN departments d ON d.id = u.department_id
         LEFT JOIN users h ON h.id = f.handled_by

@@ -1,0 +1,299 @@
+/* =========================================================================
+ * Dashboard layer (pairs with js/components/dashboard.js). Loaded last.
+ *   1. Colour tones        - one place for the accent colours, light + dark
+ *   2. Status tracker      - step bar: Submitted > Under review > Approved > In progress > Completed
+ *   3. Upcoming agenda     - dated list of the next bookings
+ *   4. Loading skeleton    - placeholder shapes while the dashboard loads
+ *   5. Keyboard access     - cards are real <button>s, with visible focus
+ * ========================================================================= */
+
+/* ---------- 1. Colour tones ----------
+ * A tone sets --tone-fg / --tone-bg. Light values match the colours that used
+ * to be written inline, so nothing shifts in light mode. */
+.tone-amber  { --tone-fg: #B45309; --tone-bg: #FEF3C7; }
+.tone-green  { --tone-fg: #059669; --tone-bg: #ECFDF5; }
+.tone-blue   { --tone-fg: #2563EB; --tone-bg: #EFF6FF; }
+.tone-red    { --tone-fg: #DC2626; --tone-bg: #FEE2E2; }
+.tone-violet { --tone-fg: #7C3AED; --tone-bg: #F5F3FF; }
+.tone-navy   { --tone-fg: #174C86; --tone-bg: #E8EEF6; }
+.tone-orange { --tone-fg: #EA580C; --tone-bg: #FFEDD5; }
+.tone-bronze { --tone-fg: #A64D08; --tone-bg: #FFF1E3; }
+
+[data-theme="dark"] .tone-amber  { --tone-fg: #FBBF24; --tone-bg: rgba(245, 158, 11, 0.16); }
+[data-theme="dark"] .tone-green  { --tone-fg: #34D399; --tone-bg: rgba(16, 185, 129, 0.16); }
+[data-theme="dark"] .tone-blue   { --tone-fg: #60A5FA; --tone-bg: rgba(59, 130, 246, 0.16); }
+[data-theme="dark"] .tone-red    { --tone-fg: #F87171; --tone-bg: rgba(239, 68, 68, 0.16); }
+[data-theme="dark"] .tone-violet { --tone-fg: #A78BFA; --tone-bg: rgba(139, 92, 246, 0.18); }
+[data-theme="dark"] .tone-navy   { --tone-fg: #8DB6E8; --tone-bg: rgba(96, 150, 220, 0.16); }
+[data-theme="dark"] .tone-orange { --tone-fg: #FB923C; --tone-bg: rgba(249, 115, 22, 0.16); }
+[data-theme="dark"] .tone-bronze { --tone-fg: #F0A15A; --tone-bg: rgba(190, 91, 12, 0.22); }
+
+.kpi-icon-pill[class*="tone-"],
+.quick-action-icon[class*="tone-"] { color: var(--tone-fg); background-color: var(--tone-bg); }
+.kpi-value[class*="tone-"] { color: var(--tone-fg); }
+/* the older dark rule brightens inline-coloured numbers; toned ones already have a dark-safe colour */
+[data-theme="dark"] .kpi-value[class*="tone-"] { filter: none; }
+
+/* ---------- 2. Status tracker ---------- */
+.trk {
+  --trk-done: var(--status-approved-text);
+  --trk-current: var(--primary);
+  list-style: none;
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.trk-step {
+  flex: 1 1 0;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+/* connector running back to the previous step */
+.trk-step::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border-strong);
+}
+.trk-step:first-child::before { display: none; }
+.trk-dot {
+  position: relative;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  background: var(--bg-surface);
+  display: grid;
+  place-items: center;
+}
+.trk-label {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: var(--text-muted);
+  padding: 0 2px;
+}
+.trk-step.is-done::before,
+.trk-step.is-current::before { background: var(--trk-done); }
+.trk-step.is-done .trk-dot { background: var(--trk-done); border-color: var(--trk-done); }
+.trk-step.is-done .trk-dot::after {
+  content: "";
+  width: 4px;
+  height: 7px;
+  border: solid var(--bg-surface);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.trk-step.is-done .trk-label { color: var(--text-secondary); }
+.trk-step.is-current .trk-dot {
+  border-color: var(--trk-current);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--trk-current) 24%, transparent);
+}
+.trk-step.is-current .trk-label { color: var(--text-main); font-weight: 700; }
+
+/* statuses that are not on the happy path (draft, returned, rejected, cancelled) */
+.trk-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--status-draft-border);
+  background: var(--status-draft-bg);
+  color: var(--status-draft-text);
+}
+.trk-note.is-bad {
+  border-color: var(--status-rejected-border);
+  background: var(--status-rejected-bg);
+  color: var(--status-rejected-text);
+}
+.trk-note.is-warn {
+  border-color: var(--status-pending-border);
+  background: var(--status-pending-bg);
+  color: var(--status-pending-text);
+}
+
+/* ---------- 3. Upcoming agenda ---------- */
+.agenda-day {
+  margin: 0;
+  padding: 9px 20px 7px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-subtle);
+}
+.agenda-group:first-child .agenda-day { border-top: 0; }
+.agenda-day.is-today { color: var(--primary-text); }
+.agenda-list { list-style: none; margin: 0; padding: 0; }
+.agenda-item {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  gap: 8px 18px;
+  align-items: start;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+.agenda-item:first-child { border-top: 0; }
+.agenda-time {
+  font-family: var(--font-data, monospace);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  padding-top: 2px;
+}
+.agenda-main { min-width: 0; }
+.agenda-title {
+  font-weight: 600;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+.agenda-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 4px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.agenda-type {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--tone-fg);
+  background: var(--tone-bg);
+  white-space: nowrap;
+}
+.agenda-reqno { font-family: var(--font-data, monospace); }
+.agenda-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.agenda-track { grid-column: 2 / -1; max-width: 520px; margin-top: 6px; }
+.agenda-track:empty { display: none; }
+.agenda-empty {
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.agenda-empty-title { font-weight: 700; font-size: 0.98rem; color: var(--text-main); margin-bottom: 4px; }
+.agenda-empty-text { font-size: 0.86rem; margin-bottom: 14px; }
+@media (max-width: 640px) {
+  .agenda-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .agenda-time { grid-column: 1 / -1; padding-top: 0; }
+  .agenda-track { grid-column: 1 / -1; max-width: none; }
+}
+
+/* ---------- 4. Loading skeleton ---------- */
+@keyframes dash-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.dash-skel { position: relative; display: flex; flex-direction: column; gap: 24px; }
+.dash-skel-bar {
+  display: block;
+  width: var(--w, 100%);
+  height: var(--h, 14px);
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--bg-subtle) 25%, color-mix(in srgb, var(--primary) 9%, var(--bg-subtle)) 50%, var(--bg-subtle) 75%);
+  background-size: 220% 100%;
+  animation: dash-shimmer 1.2s linear infinite;
+}
+.dash-skel-head { display: flex; flex-direction: column; gap: 10px; }
+.dash-skel-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+.dash-skel-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  box-shadow: 1px 1px 0 0 var(--border-subtle);
+}
+.dash-skel-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.dash-skel-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+.dash-skel-card .dash-skel-icon { flex: 0 0 46px; width: 46px; height: 46px; border-radius: var(--radius-md); }
+.dash-skel-card-text { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.dash-skel-list {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: 8px 20px;
+}
+.dash-skel-row { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--border-subtle); }
+.dash-skel-row:first-child { border-top: 0; }
+.dash-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash-skel-bar { animation: none; }
+}
+
+/* ---------- 5. Keyboard access ----------
+ * KPI and launcher cards are <button>s: reset the browser button look, keep the card look. */
+button.kpi-card,
+button.quick-action-card {
+  -webkit-appearance: none;
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  width: 100%;
+  margin: 0;
+}
+/* inside a <button> the pieces are <span>s: make them stack like the divs they replace */
+.quick-action-info > .quick-action-title,
+.quick-action-info > .quick-action-desc { display: block; }
+
+/* the KPI strip clips its edges, so the ring sits inside the card */
+.kpi-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+  background: var(--primary-subtle);
+}
+.kpi-card:focus-visible::after { width: calc(100% - 44px); }
+.quick-action-card:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent);
+  outline-offset: 2px;
+  border-color: var(--primary);
+}

@@ -111,7 +111,9 @@
   const swaps = new WeakMap();
 
   function playSwap(panel) {
-    const kids = Array.from(panel.children).slice(0, 8);
+    // Headers stay static: they render instantly, the rest still cascades.
+    const kids = Array.from(panel.children).slice(0, 8)
+      .filter((el) => !el.classList.contains('page-header'));
     kids.forEach((el, i) => {
       el.classList.remove('lt-in');
       el.style.setProperty('--i', i);
@@ -148,7 +150,7 @@
     if (!side) return;
     const items = [
       side.querySelector('.sidebar-header'),
-      ...Array.from(side.querySelectorAll('.sidebar-nav > :not(.nav-active-indicator)')),
+      ...Array.from(side.querySelectorAll('.sidebar-nav > :not(.nav-active-indicator):not(.glass-pill)')),
       side.querySelector('.sidebar-footer')
     ].filter(Boolean);
     items.forEach((el, i) => el.style.setProperty('--i', i));

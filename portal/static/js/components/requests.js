@@ -155,12 +155,12 @@ const RequestsComponent = {
               <option value="THIS_WEEK" ${this.filters.date === 'THIS_WEEK' ? 'selected' : ''}>This Week</option>
             </select>
 
-            <button class="btn btn-outline btn-sm" id="reqResetFiltersBtn" title="Reset Filters">Reset</button>
+            <button class="btn btn-outline btn-sm req-reset-btn" id="reqResetFiltersBtn" title="Reset Filters"><svg class="req-reset-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 3 3 9 9 9"/></svg><span>Reset</span></button>
 
             ${isAdmin ? `
-              <button class="btn btn-secondary btn-sm" data-onclick="RequestsComponent.exportAllTallies()" title="Export attendee name tallies for all requests">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                Export All Tallies (.xlsx)
+              <button class="btn btn-secondary btn-sm req-export-btn" id="reqExportAllBtn" data-onclick="RequestsComponent.exportAllTallies()" title="Export attendee name tallies for all requests">
+                <svg class="req-export-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="req-export-tray" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><g class="req-export-arrow"><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></g><polyline class="req-export-check" points="7 14 11 18 18 8"/></svg>
+                <span>Export All Tallies (.xlsx)</span>
               </button>
             ` : ''}
           </div>
@@ -205,6 +205,87 @@ const RequestsComponent = {
     }
   },
 
+  // One attachment in the drawer. A real upload is a download link; an older placeholder row has no file behind it.
+  renderAttachmentRow(a, req) {
+    const nameHtml = a.has_file
+      ? `<a class="attach-link" href="/api/attachments/${esc(a.id)}/download" title="Download">${esc(a.file_name)}</a>`
+      : `<strong>${esc(a.file_name)}</strong>`;
+    const noteHtml = a.has_file ? '' : ' <span class="attach-note">no file stored</span>';
+    // a finished request keeps its files unless an administrator removes them (the server enforces the same rule)
+    const finished = ['COMPLETED', 'REJECTED', 'CANCELLED'].includes(req && req.status);
+    const isAdmin = State.isAdmin();
+    const removeHtml = (!finished || isAdmin)
+      ? `<button type="button" class="attach-remove" data-onclick="window.RequestsComponent?.removeAttachment(${jsArg(a.id)}, ${jsArg(req.id)}, ${jsArg(a.file_name)})" aria-label="Remove ${esc(a.file_name)}" title="Remove this file">Remove</button>`
+      : '';
+    return `
+      <div class="attach-row" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; background-color: var(--bg-surface); padding: 6px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); font-size: 0.8rem;">
+        <span>&#128196; ${nameHtml} (${esc(a.file_size)})${noteHtml}</span>
+        <span style="display: inline-flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 0.72rem;">By ${esc(a.uploaded_by_name)}${removeHtml}</span>
+      </div>
+    `;
+  },
+
+  RATING_WORDS: ['Poor', 'Fair', 'Good', 'Very good', 'Excellent'],
+  _fbRating: 0,
+
+  setFeedbackRating(n) {
+    this._fbRating = n;
+    document.querySelectorAll('#reqFeedbackForm .req-fb-star').forEach((btn) => {
+      const on = Number(btn.dataset.star) <= n;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-checked', Number(btn.dataset.star) === n ? 'true' : 'false');
+    });
+    const word = document.getElementById('reqFbWord');
+    if (word) word.textContent = this.RATING_WORDS[n - 1] || '';
+  },
+
+  async submitFeedback(reqId, requestNumber) {
+    const message = (document.getElementById('reqFbMessage')?.value || '').trim();
+    const category = document.getElementById('reqFbCategory')?.value || 'praise';
+    if (!this._fbRating) {
+      State.showToast('Please rate this request from 1 to 5 stars.', 'error');
+      return;
+    }
+    if (message.length < 10) {
+      State.showToast('Please write a few words (at least 10 characters).', 'error');
+      document.getElementById('reqFbMessage')?.focus();
+      return;
+    }
+    const btn = document.getElementById('reqFbSend');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await API.request('/feedback', {
+        method: 'POST',
+        body: { request_id: reqId, rating: this._fbRating, category, subject: 'Feedback on ' + requestNumber, message }
+      });
+      State.showToast(res.message || 'Thank you for your feedback.', 'success');
+      this.openRequestDrawer(reqId);
+    } catch (e) {
+      State.showToast(e.message || 'Could not send your feedback.', 'error');
+      if (btn) btn.disabled = false;
+    }
+  },
+
+  removeAttachment(attachmentId, reqId, fileName) {
+    window.ModalsComponent?.openGenericModal({
+      title: 'Remove this file?',
+      content: `<p>${esc(fileName)} will be deleted from this request. This cannot be undone.</p>`,
+      confirmLabel: 'Remove',
+      confirmClass: 'btn-danger',
+      onConfirm: async () => {
+        try {
+          await API.deleteAttachment(attachmentId);
+          window.ModalsComponent?.closeModal();
+          State.showToast('File removed.', 'success');
+        } catch (e) {
+          window.ModalsComponent?.closeModal();
+          State.showToast(e.message || 'Could not remove the file.', 'error');
+        }
+        RequestsComponent.openRequestDrawer(reqId);
+      }
+    });
+  },
+
   async openRequestDrawer(reqId) {
     this.ensureDrawerInDom();
 
@@ -219,6 +300,7 @@ const RequestsComponent = {
     if (!panel || !bodyContent) return;
 
     if (modifyBtn) modifyBtn.style.display = 'none';
+    this.updateBookAgainButton(null);
     bodyContent.innerHTML = '<div style="text-align: center; padding: 40px; color: var(--text-muted);">Loading full details...</div>';
     overlay?.classList.add('active');
     panel.classList.add('open');
@@ -242,6 +324,7 @@ const RequestsComponent = {
         const canModify = !['CANCELLED', 'REJECTED', 'COMPLETED'].includes(req.status) || State.isAdmin();
         modifyBtn.style.display = canModify ? 'inline-flex' : 'none';
       }
+      this.updateBookAgainButton(req);
 
       bodyContent.innerHTML = this.renderDrawerContent(req);
       this.bindDrawerActions(req);
@@ -277,6 +360,70 @@ const RequestsComponent = {
     }
   },
 
+  /* ---------- Book again: start a NEW request from an earlier one ---------- */
+  BOOK_AGAIN_FORMS: {
+    CONFERENCE_ROOM: 'ConferenceComponent',
+    PANTRY: 'PantryComponent',
+    FLAG_OFF: 'FlagOffComponent',
+    FAT: 'FatComponent',
+    FAT_ARRANGEMENT: 'FatComponent',
+    FATS_ARRANGEMENT: 'FatComponent',
+    INDUSTRIAL_VISIT: 'IndustrialVisitComponent',
+    IV: 'IndustrialVisitComponent'
+  },
+
+  // Only your own requests, and only once they are finished or in the past.
+  canBookAgain(req) {
+    const me = State.currentUser;
+    if (!me || !req || req.created_by_id !== me.id) return false;
+    if (!Object.prototype.hasOwnProperty.call(this.BOOK_AGAIN_FORMS, req.request_type)) return false;
+    const finished = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(req.status);
+    return finished || String(req.request_date || '').slice(0, 10) < State.todayKey();
+  },
+
+  bookAgainCurrent() {
+    if (this.currentDetailRequest) this.bookAgain(this.currentDetailRequest.id);
+  },
+
+  async bookAgain(reqId) {
+    this.closeDrawer();
+    try {
+      const res = await API.getRequestDetail(reqId);
+      const req = res.request;
+      if (!this.canBookAgain(req)) {
+        State.showToast('You can book again from your own finished or past requests.', 'error');
+        return;
+      }
+      const form = window[this.BOOK_AGAIN_FORMS[req.request_type]];
+      if (!form || typeof form.loadForEdit !== 'function') {
+        State.showToast('Booking again is not available for this kind of request.', 'error');
+        return;
+      }
+      form.loadForEdit(req, true);
+      State.showToast('Details copied. Choose the date and time, then submit.', 'info');
+    } catch (err) {
+      State.showToast((err && err.message) || 'Could not copy this request.', 'error');
+    }
+  },
+
+  // The drawer markup lives in two places (index.html and a fallback above), so the button is added here once.
+  updateBookAgainButton(req) {
+    const modifyBtn = document.getElementById('drawerModifyBtn');
+    if (!modifyBtn) return;
+    let btn = document.getElementById('drawerBookAgainBtn');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'drawerBookAgainBtn';
+      btn.className = 'btn btn-outline btn-sm';
+      btn.textContent = 'Book again';
+      btn.title = 'Start a new request from this one';
+      btn.setAttribute('data-onclick', 'window.RequestsComponent?.bookAgainCurrent()');
+      modifyBtn.insertAdjacentElement('afterend', btn);
+    }
+    btn.style.display = req && this.canBookAgain(req) ? 'inline-flex' : 'none';
+  },
+
   closeDrawer() {
     document.getElementById('requestDrawerOverlay')?.classList.remove('active');
     document.getElementById('requestDrawerPanel')?.classList.remove('open');
@@ -309,14 +456,15 @@ const RequestsComponent = {
           </div>
           <div class="detail-grid">
             <div class="detail-item"><span class="detail-label">Room</span><span class="detail-value">${esc(cb.room_name || req.location)}</span></div>
-            <div class="detail-item"><span class="detail-label">Attendees Breakdown</span><span class="detail-value">${esc(cb.total_attendees || 0)} Total (L&T Team: ${esc(cb.internal_attendees || 0)}, Customer: ${esc(cb.customer_attendees || 0)}, Visitors: ${esc(cb.visitor_attendees || 0)}, Foreign: ${esc(cb.foreign_national_attendees || 0)})</span></div>
+            <div class="detail-item"><span class="detail-label">Attendees Breakdown</span><span class="detail-value">${esc(cb.total_attendees || 0)} Total (L&T Team: ${esc(cb.internal_attendees || 0)}, Customer: ${esc(cb.customer_attendees || 0)}, Visitors: ${esc(cb.visitor_attendees || 0)}, Other than customers: ${esc(cb.other_attendees || 0)}, Foreign: ${esc(cb.foreign_national_attendees || 0)})</span></div>
             <div class="detail-item"><span class="detail-label">Room Facilities</span><span class="detail-value" style="font-size: 0.8rem;">${Array.isArray(cb.facilities) ? esc(cb.facilities.join(', ')) : 'Standard Setup'}</span></div>
             <div class="detail-item"><span class="detail-label">Pantry Services</span><span class="detail-value">${srvs.length > 0 ? srvs.map(s => {
               let label = s.service_type === 'TEA_COFFEE' ? 'Tea / Coffee' : s.service_type.replace(/_/g, ' ');
               if (s.service_type === 'COOKIES') label = 'Cookies';
               if (s.service_type === 'MILK_COFFEE') label = 'Milk Coffee';
               if (s.service_type === 'DRY_FRUITS' || s.service_type === 'ALMOND_CASHEW') label = 'Almond & Cashew';
-              return `<strong>${esc(s.quantity)}x</strong> ${esc(label)}${s.other_description ? ` (${esc(s.other_description)})` : ''}`;
+              const when = s.serve_time ? ' @ ' + s.serve_time + (Number(s.serving_no) > 1 ? ' (serving ' + s.serving_no + ')' : '') : '';
+              return `<strong>${esc(s.quantity)}x</strong> ${esc(label)}${esc(when)}${s.other_description ? ` (${esc(s.other_description)})` : ''}`;
             }).join(', ') : '<span style="color: var(--text-muted);">None requested</span>'}</span></div>
           </div>
           ${cb.name_tallies ? `
@@ -370,7 +518,7 @@ const RequestsComponent = {
           <div class="detail-section-title">Pantry Provisioning Details</div>
           <div class="detail-grid">
             <div class="detail-item"><span class="detail-label">Delivery Location</span><span class="detail-value">${esc(req.location)}</span></div>
-            <div class="detail-item"><span class="detail-label">Attendees Count</span><span class="detail-value">${esc(pr.total_attendees || 0)} (L&T Team: ${esc(pr.internal_attendees || 0)}, Customer: ${esc(pr.customer_attendees || 0)}, Visitors: ${esc(pr.visitor_attendees || 0)})</span></div>
+            <div class="detail-item"><span class="detail-label">Attendees Count</span><span class="detail-value">${esc(pr.total_attendees || 0)} (L&T Team: ${esc(pr.internal_attendees || 0)}, Customer: ${esc(pr.customer_attendees || 0)}, Visitors: ${esc(pr.visitor_attendees || 0)}, Other than customers: ${esc(pr.other_attendees || 0)})</span></div>
           </div>
           <div style="margin-top: 12px;">
             <span class="detail-label">Requested Items & Quantities:</span>
@@ -624,6 +772,9 @@ const RequestsComponent = {
 
     // Attachments
     const attachments = req.attachments || [];
+    const attachmentRowsHtml = attachments.length === 0
+      ? '<div style="font-size: 0.8rem; color: var(--text-muted);">No attached documents.</div>'
+      : attachments.map(a => RequestsComponent.renderAttachmentRow(a, req)).join('');
     const attachmentsHtml = `
       <div class="detail-section">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -631,15 +782,53 @@ const RequestsComponent = {
           <button class="btn btn-outline btn-sm" data-onclick="window.ModalsComponent?.openAttachmentModal(${jsArg(req.id)})">Upload</button>
         </div>
         <div style="display: flex; flex-direction: column; gap: 6px;">
-          ${attachments.length === 0 ? '<div style="font-size: 0.8rem; color: var(--text-muted);">No attached documents.</div>' : attachments.map(a => `
-            <div style="display: flex; justify-content: space-between; align-items: center; background-color: var(--bg-surface); padding: 6px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); font-size: 0.8rem;">
-              <span>&#128196; <strong>${esc(a.file_name)}</strong> (${esc(a.file_size)})</span>
-              <span style="color: var(--text-muted); font-size: 0.72rem;">By ${esc(a.uploaded_by_name)}</span>
-            </div>
-          `).join('')}
+          ${attachmentRowsHtml}
         </div>
       </div>
     `;
+
+    // Feedback about this request (its owner only). It is linked to the request, and the admin team reads it in the inbox.
+    let feedbackHtml = '';
+    if (isRequester && req.status !== 'DRAFT') {
+      const fb = req.my_feedback;
+      if (fb) {
+        const stars = '\u2605'.repeat(fb.rating) + '\u2606'.repeat(5 - fb.rating);
+        feedbackHtml = `
+          <div class="detail-section req-feedback">
+            <div class="detail-section-title">Your feedback</div>
+            <div class="req-fb-given" aria-label="${esc(fb.rating)} out of 5">${esc(stars)}</div>
+            <div style="font-size: 0.84rem; white-space: pre-line; margin-top: 4px;">${esc(fb.message)}</div>
+            <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 6px;">Sent ${esc(fb.created_at)} &bull; Reference ${esc(fb.reference_no)} &bull; ${esc(fb.status_label)}</div>
+          </div>`;
+      } else {
+        this._fbRating = 0;
+        const starButtonsHtml = [1, 2, 3, 4, 5].map(n => `<button type="button" class="req-fb-star" data-star="${esc(n)}" role="radio" aria-checked="false" aria-label="${esc(n)} out of 5" data-onclick="RequestsComponent.setFeedbackRating(${jsArg(n)})">\u2605</button>`).join('');
+        feedbackHtml = `
+          <div class="detail-section req-feedback" id="reqFeedbackForm">
+            <div class="detail-section-title">Give feedback on this request</div>
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0 0 8px;">How did ${esc(req.request_number)} go? It is sent to the admin team together with this request.</p>
+            <div class="req-fb-pick" role="radiogroup" aria-label="Rating">${starButtonsHtml}<span class="req-fb-word" id="reqFbWord" aria-live="polite"></span></div>
+            <div class="form-grid" style="margin-top: 10px;">
+              <div class="form-group">
+                <label class="form-label" for="reqFbCategory">This is</label>
+                <select class="form-select" id="reqFbCategory">
+                  <option value="praise">Something that worked well</option>
+                  <option value="suggestion">A suggestion</option>
+                  <option value="problem">A problem</option>
+                  <option value="question">A question</option>
+                </select>
+              </div>
+              <div class="form-group full-width">
+                <label class="form-label" for="reqFbMessage">Your feedback <span class="required">*</span></label>
+                <textarea class="form-input" id="reqFbMessage" rows="3" maxlength="2000" placeholder="Tell us how this request went, what was good and what could be better."></textarea>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; margin-top: 8px;">
+              <button type="button" class="btn btn-primary btn-sm" id="reqFbSend" data-onclick="RequestsComponent.submitFeedback(${jsArg(req.id)}, ${jsArg(req.request_number)})">Send feedback</button>
+            </div>
+          </div>`;
+      }
+    }
 
     // Audit Trail
     const logs = req.audit_logs || [];
@@ -762,6 +951,7 @@ const RequestsComponent = {
       ${tasksHtml}
       ${attachmentsHtml}
       ${commentsHtml}
+      ${feedbackHtml}
       ${auditHtml}
 
       ${actionButtonsHtml}
@@ -781,6 +971,13 @@ const RequestsComponent = {
 
   // Export All Name Tallies with Designation (.xlsx)
   exportAllTallies() {
+    const btn = document.getElementById('reqExportAllBtn');
+    if (btn) {
+      if (btn.classList.contains('is-exporting')) return;
+      btn.classList.add('is-exporting');                         // the arrow drops into the tray, a line sweeps, then a tick
+      setTimeout(() => { btn.classList.replace('is-exporting', 'is-exported'); }, 700);
+      setTimeout(() => { btn.classList.remove('is-exported'); }, 2300);
+    }
     const link = document.createElement("a");
     link.href = `/api/requests/export-all-tallies`;
     link.setAttribute("download", "");
@@ -924,8 +1121,15 @@ const RequestsComponent = {
 
     if (resetBtn) {
       resetBtn.addEventListener('click', () => {
-        this.filters = { type: '', status: 'ALL', department_id: '', assigned_to_id: '', date: '', search: '' };
-        this.render();
+        if (resetBtn.classList.contains('is-spinning')) return;
+        const apply = () => {
+          this.filters = { type: '', status: 'ALL', department_id: '', assigned_to_id: '', date: '', search: '' };
+          this.render();
+        };
+        // let the arrow make its turn before the view redraws (nobody waits when motion is switched off)
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
+        resetBtn.classList.add('is-spinning');
+        setTimeout(apply, 460);
       });
     }
   }

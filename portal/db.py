@@ -2,6 +2,7 @@ from portal import email_service
 from portal import mailer
 from portal import device_forms
 from portal import feedback
+from portal import ratings
 """
 Database initialization and data access layer for Corporate Admin Services Portal.
 Uses standard library sqlite3 with foreign keys and transactional integrity.
@@ -16,6 +17,14 @@ from datetime import datetime, date, timedelta
 # (The test suite sets ADMIN_PORTAL_DB to a temp snapshot so it never
 # writes to the production database.)
 DB_FILE = os.environ.get('ADMIN_PORTAL_DB') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'admin_portal.db')
+
+# A brand-new database is seeded with reference data (roles, departments, rooms, locations, master lists, approval
+# rules). SEED_DEMO_DATA (default true, so development and the tests behave as before) ALSO creates the demo people
+# (EMP101, MGR301, SADM001 ...) and sample requests, comments and attachments. A real deployment sets it to false: it
+# then starts with no people at all except the first Super Admin from BOOTSTRAP_ADMIN_PS / BOOTSTRAP_ADMIN_PASSWORD.
+def seed_demo_data_enabled():
+    return os.environ.get('SEED_DEMO_DATA', 'true').strip().lower() in ('true', '1', 'yes')
+
 
 def get_db():
     conn = sqlite3.connect(DB_FILE, check_same_thread=False)
@@ -429,6 +438,12 @@ def init_db():
         FOREIGN KEY (uploaded_by_id) REFERENCES users(id)
     )
     """)
+    # real uploads: the name the file has on disk, and its size in bytes (older rows were placeholders with neither)
+    for col, col_type in (('stored_name', 'TEXT'), ('size_bytes', 'INTEGER')):
+        try:
+            cursor.execute(f"ALTER TABLE attachments ADD COLUMN {col} {col_type}")
+        except Exception:
+            pass
 
     # 22. Request Revisions & Change Diff History
     cursor.execute("""
@@ -573,6 +588,29 @@ def init_db():
         cursor.execute("ALTER TABLE pantry_requests ADD COLUMN customer_attendees INTEGER DEFAULT 0")
     except Exception:
         pass
+
+    # Guests who are not customers ("Other than Customers"): counted in the total like every other guest category
+    for table in ('conference_bookings', 'pantry_requests'):
+        try:
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN other_attendees INTEGER DEFAULT 0")
+        except Exception:
+            pass
+
+    # Almond & Cashew is served in a fixed number of bowls PER ROOM (the number of tables each room carries). The figures are
+    # written once, when the column is created; after that an administrator owns them (Master Data > Conference Rooms).
+    try:
+        cursor.execute("ALTER TABLE conference_rooms ADD COLUMN cashew_bowls INTEGER DEFAULT 0")
+        for room_name, bowls in (('Godavari', 4), ('Yamuna', 12), ('Ganga', 10)):
+            cursor.execute("UPDATE conference_rooms SET cashew_bowls = ? WHERE room_name = ?", (bowls, room_name))
+    except Exception:
+        pass
+
+    # Beverages can be served more than once: every row says which serving it belongs to (1 = the main one) and when it is served
+    for col, col_type in [('serving_no', 'INTEGER DEFAULT 1'), ('serve_time', 'TEXT')]:
+        try:
+            cursor.execute(f"ALTER TABLE conference_services ADD COLUMN {col} {col_type}")
+        except Exception:
+            pass
 
     # Migration for odc_package_option & transportation_cost in food_arrangements
     try:
@@ -729,6 +767,7 @@ def init_db():
     # Laptop & Mobile Forms module
     device_forms.init_tables(conn)
     feedback.init_tables(conn)
+    ratings.init_tables(conn)
 
     conn.commit()
     seed_initial_data(conn)
@@ -767,6 +806,8 @@ def seed_initial_data(conn):
     ]
     cursor.executemany("INSERT INTO departments (department_name, department_code) VALUES (?, ?)", departments)
 
+    demo = seed_demo_data_enabled()
+
     # Seed Users (Personas); roles are looked up by name, never by position
     users = [
         ('EMP101', 'Rahul Sharma', 'rahul.sharma@corp.example.com', 1, 'Senior Project Lead', 'EMPLOYEE', 'RS'),
@@ -777,26 +818,27 @@ def seed_initial_data(conn):
         ('MGR301', 'Vikram Malhotra', 'vikram.m@corp.example.com', 5, 'Admin Operations Manager', 'ADMIN_MANAGER', 'VM'),
         ('SADM001', 'Rajesh Gupta', 'rajesh.gupta@corp.example.com', 7, 'Head of Corporate Services', 'SUPER_ADMIN', 'RG')
     ]
-    cursor.executemany("""
-    INSERT INTO users (employee_id, name, email, department_id, designation, role_id, avatar_url)
-    VALUES (?, ?, ?, ?, ?, (SELECT id FROM roles WHERE name = ?), ?)
-    """, users)
+    if demo:
+        cursor.executemany("""
+        INSERT INTO users (employee_id, name, email, department_id, designation, role_id, avatar_url)
+        VALUES (?, ?, ?, ?, ?, (SELECT id FROM roles WHERE name = ?), ?)
+        """, users)
 
     # Seed Conference Rooms
     rooms = [
         ('Ganga', 'CR-GANGA', 'Main Building - 2nd Floor', 20, 
          json.dumps(['Dual 4K Displays', 'Video Conference (Zoom/Teams)', 'Digital Whiteboard', 'Wireless Presentation', 'High-Gain Microphones']),
-         '#3B82F6'),
+         '#3B82F6', 10),
         ('Godavari', 'CR-GODA', 'Executive Wing - 3rd Floor', 12, 
          json.dumps(['65" Touch Screen', 'Polycom VC Bar', 'Glass Whiteboard', 'Air Purifier']),
-         '#10B981'),
+         '#10B981', 4),
         ('Yamuna', 'CR-YAMU', 'Ground Floor - Innovation Block', 30, 
          json.dumps(['LED Video Wall', 'Tri-Microphone Array', 'Stage Podiums', 'Acoustic Wall Panels', 'Dual Webcams']),
-         '#8B5CF6')
+         '#8B5CF6', 12)
     ]
     cursor.executemany("""
-    INSERT INTO conference_rooms (room_name, room_code, location, capacity, facilities, color_code)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO conference_rooms (room_name, room_code, location, capacity, facilities, color_code, cashew_bowls)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
     """, rooms)
 
     # Seed Locations
@@ -876,6 +918,12 @@ def seed_initial_data(conn):
     INSERT INTO approval_rules (request_type, rule_name, description, required_role, is_active)
     VALUES (?, ?, ?, ?, ?)
     """, rules)
+
+    if not demo:
+        # Production start: reference data only. No demo people, requests, comments, notifications or attachments.
+        conn.commit()
+        print("Database initialized with reference data only (SEED_DEMO_DATA=false).")
+        return
 
     # Seed Sample Requests across all 3 modules with realistic statuses and dates
     today_str = date.today().isoformat()

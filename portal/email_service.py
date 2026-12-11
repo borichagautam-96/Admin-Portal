@@ -17,7 +17,13 @@ import sqlite3
 from datetime import datetime
 
 # Default configuration
-DEFAULT_IT_EMAILS = ["it-support@lntpes.com", "av-support@lntpes.com"]
+# IT support (sound system / PA audio) mails go to the IT person and the Talegaon IT helpdesk
+DEFAULT_IT_EMAILS = ["G.udaykiran@larsentoubro.com", "Talegaon.helpdesk@larsentoubro.com"]
+# Admin team: new-request / revised-booking / new-stationery alerts are one letter to these people (set under Master Data > IT email)
+DEFAULT_ADMIN_TO = ["Talegaon.admin@larsentoubro.com", "PRATHMESH.PATIL2@larsentoubro.com", "Ashish.Kekare@LARSENTOUBRO.COM"]
+DEFAULT_ADMIN_CC = ["SIDDHARTH.RAJPUT@larsentoubro.com", "Atul.Khedekar@larsentoubro.com"]
+# sample addresses an earlier build stored; a list made only of these is replaced by the real IT addresses
+PLACEHOLDER_IT_EMAILS = {"it-support@lntpes.com", "av-support@lntpes.com", "it-admin@lntpes.com", "sound-lead@lntpes.com"}
 DEFAULT_SMTP_HOST = os.environ.get("SMTP_HOST", "localhost")
 DEFAULT_SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
 DEFAULT_SMTP_USER = os.environ.get("SMTP_USER", "")
@@ -93,7 +99,11 @@ def sanitize_config(body, existing):
         if sender and not _EMAIL.match(sender):
             raise EmailConfigError("The From address is not a valid email address.")
         cfg['smtp_from'] = sender
-    for flag in ('smtp_use_tls', 'smtp_enabled', 'auto_notify_on_submission'):
+    # Shop Round e-mail: who is told when a booking asks for a shop round (To and Cc), and whether it is switched on
+    for key in ('shop_round_to', 'shop_round_cc', 'admin_to', 'admin_cc'):
+        if key in body:
+            cfg[key] = clean_recipients(body[key]) or []
+    for flag in ('smtp_use_tls', 'smtp_enabled', 'auto_notify_on_submission', 'shop_round_notify', 'admin_notify'):
         if flag in body:
             cfg[flag] = bool(body[flag])
     return cfg
@@ -132,12 +142,31 @@ def init_email_tables(conn):
             'smtp_from': DEFAULT_SMTP_FROM,
             'smtp_use_tls': DEFAULT_SMTP_USE_TLS,
             'smtp_enabled': False,
-            'auto_notify_on_submission': True
+            'auto_notify_on_submission': True,
+            'admin_to': list(DEFAULT_ADMIN_TO),
+            'admin_cc': list(DEFAULT_ADMIN_CC)
         }
         cursor.execute("""
         INSERT INTO master_data (category, item_key, display_name, default_unit, extra_data, is_active)
         VALUES ('notification_setting', 'IT_TEAM_EMAILS', 'IT Team Sound System Notification Emails', 'email_list', ?, 1)
         """, (json.dumps(setting_data),))
+    else:
+        # the IT list still holds only the sample addresses: point it at the real IT people (an admin's own list is kept)
+        try:
+            stored = json.loads(row['extra_data'] or '{}')
+        except Exception:
+            stored = None
+        if isinstance(stored, dict) and 'admin_to' not in stored:
+            # first start with the Admin team list: give it the people the business named (editable in Master Data)
+            stored['admin_to'], stored['admin_cc'] = list(DEFAULT_ADMIN_TO), list(DEFAULT_ADMIN_CC)
+            cursor.execute("UPDATE master_data SET extra_data = ? WHERE id = ?", (json.dumps(stored), row['id']))
+        if isinstance(stored, dict):
+            emails = stored.get('emails') or []
+            if isinstance(emails, str):
+                emails = [e.strip() for e in emails.replace(';', ',').split(',') if e.strip()]
+            if not emails or all(str(e).strip().lower() in PLACEHOLDER_IT_EMAILS for e in emails):
+                stored['emails'] = list(DEFAULT_IT_EMAILS)
+                cursor.execute("UPDATE master_data SET extra_data = ? WHERE id = ?", (json.dumps(stored), row['id']))
     conn.commit()
 
 def _env_overrides(cfg):
@@ -217,8 +246,18 @@ def get_recipient_emails(conn):
         return [str(e).strip() for e in raw_emails if str(e).strip()]
     return DEFAULT_IT_EMAILS
 
-def build_it_sound_email_content(req_data, room_data, requester_data, add_req_data=None):
-    """Build rich HTML and Plaintext email templates for IT sound system request."""
+def build_it_sound_email_content(req_data, room_data, requester_data, add_req_data=None, change='NEW', event='CONFERENCE',
+                                 equipment=None):
+    """The IT support mail (sound system / PA audio): HTML and plain text.
+
+    change: NEW (set it up), UPDATED (the date, time or place changed) or CANCELLED (no setup needed any more).
+    event: CONFERENCE (conference room booking) or FLAG_OFF (flag-off ceremony).
+    equipment: optional list of what is needed, e.g. ['PA sound system', '2 microphones'].
+    """
+    change = change if change in IT_MAIL_CHANGES else 'NEW'
+    tag, lead, badge = IT_MAIL_CHANGES[change]
+    noun, place_label = IT_MAIL_EVENTS.get(event, IT_MAIL_EVENTS['CONFERENCE'])
+
     req_num = req_data.get('request_number', 'CR-REQ')
     title = req_data.get('meeting_title', 'Conference Meeting')
     req_date = req_data.get('request_date', '')
@@ -226,35 +265,50 @@ def build_it_sound_email_content(req_data, room_data, requester_data, add_req_da
     end_t = req_data.get('end_time', '')
     project_code = req_data.get('project_code', 'PRJ-N/A')
     priority = req_data.get('priority', 'NORMAL')
-    
+
     room_name = room_data.get('room_name', 'Conference Room')
     room_loc = room_data.get('room_location', room_data.get('location', 'Admin Building'))
-    room_cap = room_data.get('room_capacity', room_data.get('capacity', '—'))
-    
+    room_cap = room_data.get('room_capacity', room_data.get('capacity', '-'))
+
     req_name = requester_data.get('name', 'Employee')
-    req_emp_id = requester_data.get('employee_id', '—')
+    req_emp_id = requester_data.get('employee_id', '-')
     req_dept = requester_data.get('department_name', 'Corporate')
-    req_email = requester_data.get('email', '—')
-    
+    req_email = requester_data.get('email', '-')
+
     total_att = req_data.get('total_attendees', 10)
-    
-    subject = _line(f"[IT Sound System Action Required] {room_name} - {title} ({req_date} {start_t} - {end_t})", 250)
-    
+    equipment = [str(e) for e in (equipment or []) if str(e).strip()] or ['PA sound system, microphones, amplifier and speakers']
+    portal_url = (os.environ.get('PORTAL_URL') or 'https://localhost:8000').rstrip('/')
+
+    subject = _line(f"[{tag}] {room_name} - {title} ({req_date} {start_t} - {end_t})", 250)
+    alert_text = f"{noun} {lead}"
+
+    if change == 'CANCELLED':
+        actions = [f"No sound system setup is needed for this {noun.split(' ', 1)[1]}.",
+                   "Release the equipment and the technician kept for this session."]
+    else:
+        actions = [f"Set up and test: {', '.join(equipment)} at {room_name}.",
+                   f"Finish the sound check at least 15 minutes before {start_t} on {req_date}.",
+                   "Keep an IT support technician on standby for the session."]
+        if change == 'UPDATED':
+            actions.insert(0, "The details below replace the ones sent earlier.")
+
+    lines_text = '\n'.join(f"{i}. {a}" for i, a in enumerate(actions, 1))
     body_text = f"""======================================================================
 L&T PRECISION ENGINEERING & SYSTEMS - SSC ADMIN SERVICES PORTAL
-IT SOUND SYSTEM & AUDIO-VISUAL SETUP NOTIFICATION
+IT SUPPORT - SOUND SYSTEM / PA AUDIO
 ======================================================================
 
-An executive conference room booking has been submitted requiring IT Sound System / PA Audio setup.
+{alert_text}
 
 BOOKING & SCHEDULE DETAILS:
 ----------------------------------------------------------------------
 * Request Number  : {req_num}
-* Meeting Title   : {title}
-* Date of Meeting : {req_date}
-* Time Duration   : {start_t} to {end_t}
-* Conference Room : {room_name} (Location: {room_loc}, Capacity: {room_cap} seats)
+* Title           : {title}
+* Date            : {req_date}
+* Time            : {start_t} to {end_t}
+* {place_label:<15} : {room_name} (Location: {room_loc}, Capacity: {room_cap})
 * Expected Pax    : {total_att} attendees
+* Needed          : {', '.join(equipment)}
 * Project Code    : {project_code}
 * Priority        : {priority}
 
@@ -264,22 +318,27 @@ REQUESTER DETAILS:
 * Department      : {req_dept}
 * Requester Email : {req_email}
 
-ACTION REQUIRED FOR IT & AV TEAM:
+ACTION FOR THE IT TEAM:
 ----------------------------------------------------------------------
-1. Setup and test PA Sound System, podium/wireless microphones, and speakers in {room_name}.
-2. Ensure audio visual / VC integration is fully operational at least 15 minutes prior to {start_t} on {req_date}.
-3. Assign an IT support technician on standby for this session.
+{lines_text}
 
-Portal Link: http://localhost:8000 (Request: {req_num})
+Portal Link: {portal_url} (Request: {req_num})
 ----------------------------------------------------------------------
 Automated notification generated by SSC Admin Services Portal.
 """
 
     # Everything below is HTML: neutralise markup in values users typed
+    esc = lambda v: _html.escape(str(v))
     req_num, title, req_date, start_t, end_t, project_code, priority = (
-        _html.escape(str(v)) for v in (req_num, title, req_date, start_t, end_t, project_code, priority))
-    room_name, room_loc, room_cap, total_att = (_html.escape(str(v)) for v in (room_name, room_loc, room_cap, total_att))
-    req_name, req_emp_id, req_dept, req_email = (_html.escape(str(v)) for v in (req_name, req_emp_id, req_dept, req_email))
+        esc(v) for v in (req_num, title, req_date, start_t, end_t, project_code, priority))
+    room_name, room_loc, room_cap, total_att = (esc(v) for v in (room_name, room_loc, room_cap, total_att))
+    req_name, req_emp_id, req_dept, req_email = (esc(v) for v in (req_name, req_emp_id, req_dept, req_email))
+    tag_h, badge_h, alert_h, place_h = esc(tag), esc(badge), esc(alert_text), esc(place_label)
+    equipment_h = esc(', '.join(equipment))
+    actions_h = ''.join(f"<li>{esc(a)}</li>" for a in actions)
+    tone = {'NEW': ('#EFF6FF', '#2563EB', '#1E40AF', '#1E3A8A'),
+            'UPDATED': ('#FFFBEB', '#D97706', '#92400E', '#78350F'),
+            'CANCELLED': ('#FEF2F2', '#DC2626', '#991B1B', '#7F1D1D')}[change]
 
     body_html = f"""<!DOCTYPE html>
 <html>
@@ -293,9 +352,9 @@ Automated notification generated by SSC Admin Services Portal.
     .header-sub {{ font-size: 13px; color: #93C5FD; font-style: italic; }}
     .badge-it {{ display: inline-block; background-color: #F59E0B; color: #78350F; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 20px; text-transform: uppercase; margin-top: 10px; }}
     .content {{ padding: 28px; }}
-    .alert-box {{ background-color: #EFF6FF; border-left: 4px solid #2563EB; padding: 14px 16px; border-radius: 0 8px 8px 0; margin-bottom: 22px; }}
-    .alert-title {{ font-weight: 700; color: #1E40AF; font-size: 15px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }}
-    .alert-desc {{ font-size: 13px; color: #1E3A8A; line-height: 1.5; margin: 0; }}
+    .alert-box {{ background-color: {tone[0]}; border-left: 4px solid {tone[1]}; padding: 14px 16px; border-radius: 0 8px 8px 0; margin-bottom: 22px; }}
+    .alert-title {{ font-weight: 700; color: {tone[2]}; font-size: 15px; margin-bottom: 4px; }}
+    .alert-desc {{ font-size: 13px; color: {tone[3]}; line-height: 1.5; margin: 0; }}
     .section-title {{ font-size: 14px; font-weight: 700; text-transform: uppercase; color: #64748B; letter-spacing: 0.5px; margin-bottom: 12px; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; }}
     .detail-table {{ width: 100%; border-collapse: collapse; margin-bottom: 22px; font-size: 13.5px; }}
     .detail-table td {{ padding: 8px 10px; border-bottom: 1px solid #F1F5F9; vertical-align: top; }}
@@ -310,30 +369,31 @@ Automated notification generated by SSC Admin Services Portal.
 <body>
   <div class="email-card">
     <div class="header">
-      <div class="header-logo">L&T Precision Engineering & Systems</div>
+      <div class="header-logo">L&amp;T Precision Engineering &amp; Systems</div>
       <div class="header-sub">SSC Admin Services Portal</div>
-      <div class="badge-it">🔊 IT Sound System Setup Required</div>
+      <div class="badge-it">{badge_h}</div>
     </div>
 
     <div class="content">
       <div class="alert-box">
-        <div class="alert-title">🔊 IT Sound System Action Required</div>
-        <p class="alert-desc">A conference room booking has been submitted with <strong>IT Sound System = Yes</strong>. Please arrange PA system, microphones, and audio readiness for the specified room and time.</p>
+        <div class="alert-title">{tag_h}</div>
+        <p class="alert-desc">{alert_h}</p>
       </div>
 
-      <div class="section-title">📅 Meeting & Schedule Information</div>
+      <div class="section-title">Schedule</div>
       <table class="detail-table">
         <tr><td class="detail-label">Request Number:</td><td class="detail-val">{req_num}</td></tr>
-        <tr><td class="detail-label">Meeting Title:</td><td class="detail-val">{title}</td></tr>
-        <tr><td class="detail-label">Date of Meeting:</td><td class="detail-val">{req_date}</td></tr>
-        <tr><td class="detail-label">Time Duration:</td><td class="detail-val">{start_t} &ndash; {end_t}</td></tr>
-        <tr><td class="detail-label">Conference Room:</td><td class="detail-val" style="color: #2563EB;">{room_name} ({room_loc})</td></tr>
-        <tr><td class="detail-label">Room Capacity / Pax:</td><td class="detail-val">{total_att} Expected Attendees (Cap: {room_cap})</td></tr>
+        <tr><td class="detail-label">Title:</td><td class="detail-val">{title}</td></tr>
+        <tr><td class="detail-label">Date:</td><td class="detail-val">{req_date}</td></tr>
+        <tr><td class="detail-label">Time:</td><td class="detail-val">{start_t} &ndash; {end_t}</td></tr>
+        <tr><td class="detail-label">{place_h}:</td><td class="detail-val" style="color: #2563EB;">{room_name} ({room_loc})</td></tr>
+        <tr><td class="detail-label">Expected Attendees:</td><td class="detail-val">{total_att} (Capacity: {room_cap})</td></tr>
+        <tr><td class="detail-label">Needed:</td><td class="detail-val">{equipment_h}</td></tr>
         <tr><td class="detail-label">Project / Debit Code:</td><td class="detail-val">{project_code}</td></tr>
         <tr><td class="detail-label">Priority:</td><td class="detail-val">{priority}</td></tr>
       </table>
 
-      <div class="section-title">👤 Requester Information</div>
+      <div class="section-title">Requester</div>
       <table class="detail-table">
         <tr><td class="detail-label">Booked By:</td><td class="detail-val">{req_name} (Emp ID: {req_emp_id})</td></tr>
         <tr><td class="detail-label">Department:</td><td class="detail-val">{req_dept}</td></tr>
@@ -341,18 +401,14 @@ Automated notification generated by SSC Admin Services Portal.
       </table>
 
       <div class="action-box">
-        <div class="action-title">🛠️ Action Items for IT & AV Support Team:</div>
-        <ul class="action-list">
-          <li>Setup wireless / collar microphones, amplifier, and PA audio sound system in <strong>{room_name}</strong>.</li>
-          <li>Perform sound checks and audio testing prior to <strong>{start_t}</strong> on <strong>{req_date}</strong>.</li>
-          <li>Ensure VC / video conferencing display audio pass-through is fully operational.</li>
-        </ul>
+        <div class="action-title">Action for the IT team</div>
+        <ul class="action-list">{actions_h}</ul>
       </div>
     </div>
 
     <div class="footer">
       This is an automated notification from the <strong>SSC Admin Services Portal</strong>.<br>
-      L&T Precision Engineering & Systems &bull; Internal IT & Hospitality Operations
+      L&amp;T Precision Engineering &amp; Systems &bull; Internal IT &amp; Hospitality Operations
     </div>
   </div>
 </body>
@@ -360,16 +416,32 @@ Automated notification generated by SSC Admin Services Portal.
 
     return subject, body_text, body_html
 
-def send_it_sound_system_email(conn, req_data, room_data, requester_data, add_req_data=None):
-    """Send an email to the IT Team for IT Sound System requests."""
-    recipients = get_recipient_emails(conn)
-    if not recipients:
-        recipients = DEFAULT_IT_EMAILS
-        
-    subject, body_text, body_html = build_it_sound_email_content(req_data, room_data, requester_data, add_req_data)
+
+# what each kind of IT mail says: (subject tag, sentence after the event noun, header badge)
+IT_MAIL_CHANGES = {
+    'NEW': ('IT Sound System Action Required',
+            'has been submitted with IT Sound System / PA Audio = Yes. Please arrange the PA system, microphones and audio for the place and time below.',
+            'IT Sound System Setup Required'),
+    'UPDATED': ('IT Sound System - Booking Changed',
+                'that needs IT Sound System / PA Audio has been changed. Please go by the date, time and place below.',
+                'IT Sound System Booking Changed'),
+    'CANCELLED': ('IT Sound System - Not Needed Any More',
+                  'that needed IT Sound System / PA Audio has been cancelled, or no longer needs it.',
+                  'IT Sound System Cancelled'),
+}
+# event noun used in the sentence, and the label of the place row
+IT_MAIL_EVENTS = {
+    'CONFERENCE': ('A conference room booking', 'Conference Room'),
+    'FLAG_OFF': ('A flag-off ceremony', 'Venue'),
+}
+
+def _deliver(conn, request_id, recipients, cc, subject, body_text, body_html, console_lines=()):
+    """Send one e-mail (To + Cc) through the configured relay, or log it when the mock mailer is selected; write it to email_logs."""
     cfg = get_it_notification_config(conn)
-    
-    recipient_str = ", ".join(recipients)
+    cc = [a for a in (cc or []) if a not in recipients]
+    everyone = list(recipients) + cc
+
+    recipient_str = ", ".join(recipients) + (f"  (Cc: {', '.join(cc)})" if cc else "")
     smtp_enabled = cfg.get('smtp_enabled', False)
     smtp_host = cfg.get('smtp_host', DEFAULT_SMTP_HOST)
     smtp_port = int(cfg.get('smtp_port', DEFAULT_SMTP_PORT))
@@ -377,34 +449,34 @@ def send_it_sound_system_email(conn, req_data, room_data, requester_data, add_re
     smtp_pass = cfg.get('smtp_password', DEFAULT_SMTP_PASSWORD)
     smtp_from = cfg.get('smtp_from', DEFAULT_SMTP_FROM)
     smtp_use_tls = cfg.get('smtp_use_tls', DEFAULT_SMTP_USE_TLS) or bool(smtp_user and smtp_pass)  # never send a password in clear text
-    
+
     status = 'SENT'
     error_msg = None
-    
+
     if smtp_enabled and smtp_host and smtp_host != 'localhost':
         try:
             msg = MIMEMultipart('alternative')
             msg['Subject'] = subject
             msg['From'] = smtp_from
             msg['To'] = ", ".join(recipients)
-            
-            part1 = MIMEText(body_text, 'plain')
-            part2 = MIMEText(body_html, 'html')
-            msg.attach(part1)
-            msg.attach(part2)
-            
+            if cc:
+                msg['Cc'] = ", ".join(cc)
+
+            msg.attach(MIMEText(body_text, 'plain'))
+            msg.attach(MIMEText(body_html, 'html'))
+
             if smtp_use_tls:
                 context = ssl.create_default_context()
                 with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
                     server.starttls(context=context)
                     if smtp_user and smtp_pass:
                         server.login(smtp_user, smtp_pass)
-                    server.sendmail(smtp_from, recipients, msg.as_string())
+                    server.sendmail(smtp_from, everyone, msg.as_string())
             else:
                 with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
                     if smtp_user and smtp_pass:
                         server.login(smtp_user, smtp_pass)
-                    server.sendmail(smtp_from, recipients, msg.as_string())
+                    server.sendmail(smtp_from, everyone, msg.as_string())
             status = 'SENT'
             print(f"[EMAIL DISPATCHED VIA SMTP to {recipient_str}] Subject: {subject}")
         except Exception as e:
@@ -413,27 +485,155 @@ def send_it_sound_system_email(conn, req_data, room_data, requester_data, add_re
             print(f"[SMTP SEND ERROR to {recipient_str}]: {e}")
     else:
         status = 'MOCK_SENT'
-        print(f"\n================================================================================")
-        print(f"[IT NOTIFICATION EMAIL DISPATCHED] -> Recipients: {recipient_str}")
+        print("\n" + "=" * 80)
+        print(f"[NOTIFICATION EMAIL DISPATCHED] -> Recipients: {recipient_str}")
         print(f"Subject: {subject}")
-        print(f"Room: {room_data.get('room_name')} | Date: {req_data.get('request_date')} {req_data.get('start_time')}-{req_data.get('end_time')}")
-        print(f"Requester: {requester_data.get('name')} ({requester_data.get('department_name')})")
-        print(f"================================================================================\n")
+        for line in console_lines:
+            print(line)
+        print("=" * 80 + "\n")
 
     cursor = conn.cursor()
     cursor.execute("""
     INSERT INTO email_logs (request_id, recipient_emails, subject, body_html, body_text, status, error_message)
     VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (req_data.get('id'), recipient_str, subject, body_html, body_text, status, error_msg))
+    """, (request_id, recipient_str, subject, body_html, body_text, status, error_msg))
     conn.commit()
-    
+
     return {
         'success': status in ('SENT', 'MOCK_SENT'),
         'status': status,
         'recipients': recipients,
+        'cc': cc,
         'subject': subject,
         'error': error_msg
     }
+
+
+def send_it_sound_system_email(conn, req_data, room_data, requester_data, add_req_data=None, change='NEW', event='CONFERENCE',
+                               equipment=None):
+    """Send the IT support mail (sound system / PA audio) to the IT team: G. Uday Kiran and the Talegaon IT helpdesk by default."""
+    recipients = get_recipient_emails(conn)
+    if not recipients:
+        recipients = list(DEFAULT_IT_EMAILS)
+
+    subject, body_text, body_html = build_it_sound_email_content(req_data, room_data, requester_data, add_req_data,
+                                                                 change=change, event=event, equipment=equipment)
+    return _deliver(conn, req_data.get('id'), recipients, [], subject, body_text, body_html, console_lines=(
+        f"Room: {room_data.get('room_name')} | Date: {req_data.get('request_date')} {req_data.get('start_time')}-{req_data.get('end_time')}",
+        f"Requester: {requester_data.get('name')} ({requester_data.get('department_name')})"))
+
+
+# ----------------------------------------------------------------------------------------------
+# Shop Round: told to the people who run the shop floor whenever a booking asks for a shop round
+# ----------------------------------------------------------------------------------------------
+def get_shop_round_recipients(conn):
+    """{'to': [...], 'cc': [...], 'enabled': bool}. Nothing is sent until at least one 'To' address has been configured."""
+    cfg = get_it_notification_config(conn)
+
+    def addresses(key):
+        raw = cfg.get(key) or []
+        if isinstance(raw, str):
+            raw = raw.replace(';', ',').split(',')
+        return [str(a).strip() for a in raw if str(a).strip()]
+
+    return {'to': addresses('shop_round_to'), 'cc': addresses('shop_round_cc'), 'enabled': bool(cfg.get('shop_round_notify', True))}
+
+
+def get_admin_recipients(conn):
+    """{'to': [...], 'cc': [...], 'enabled': bool}: who gets the Admin alerts (new request, revised booking, new stationery)."""
+    cfg = get_it_notification_config(conn)
+
+    def addresses(key):
+        raw = cfg.get(key) or []
+        if isinstance(raw, str):
+            raw = raw.replace(';', ',').split(',')
+        return [str(a).strip() for a in raw if str(a).strip()]
+
+    return {'to': addresses('admin_to'), 'cc': addresses('admin_cc'), 'enabled': bool(cfg.get('admin_notify', True))}
+
+
+def build_shop_round_email_content(req_data, room_data, requester_data, shops, attendees, add_req_data=None):
+    """Plain text and HTML for the shop round notification."""
+    add_req_data = add_req_data or {}
+    pairs = [
+        ('Request Number', req_data.get('request_number', '')),
+        ('Meeting Title', req_data.get('meeting_title', '')),
+        ('Date', req_data.get('request_date', '')),
+        ('Time', f"{req_data.get('start_time', '')} to {req_data.get('end_time', '')}"),
+        ('Conference Room', room_data.get('room_name', '')),
+        ('Shop Round', shops),
+        ('Project / Debit Code', req_data.get('project_code', '')),
+    ]
+    people = [
+        ('L&T team', attendees.get('internal', 0)),
+        ('Customer guests', attendees.get('customer', 0)),
+        ('Visitors / external guests', attendees.get('visitor', 0)),
+        ('Other than customers', attendees.get('other', 0)),
+        ('Foreign nationals', attendees.get('foreign', 0)),
+        ('Total', attendees.get('total', 0)),
+    ]
+    extras = []
+    if add_req_data.get('helmet_count'):
+        extras.append(('Safety helmets', add_req_data.get('helmet_count')))
+    if add_req_data.get('buggy_required'):
+        extras.append(('Buggy', add_req_data.get('buggy_count') or 'Yes'))
+    if add_req_data.get('photographer_type') not in (None, '', 'NOT_REQUIRED', 'NONE'):
+        extras.append(('Photographer', add_req_data.get('photographer_type')))
+    who = [
+        ('Booked by', f"{requester_data.get('name', '')} (Emp ID: {requester_data.get('employee_id', '')})"),
+        ('Department', requester_data.get('department_name', '')),
+        ('Email', requester_data.get('email', '')),
+    ]
+
+    subject = _line(f"[Shop Round] {req_data.get('request_number', '')} - {req_data.get('meeting_title', '')} "
+                    f"({req_data.get('request_date', '')} {req_data.get('start_time', '')})", 250)
+
+    def text_block(title, rows):
+        return title + "\n" + "-" * 60 + "\n" + "\n".join(f"* {k:<28}: {v}" for k, v in rows) + "\n"
+
+    body_text = ("SSC ADMIN SERVICES PORTAL - SHOP ROUND NOTIFICATION\n" + "=" * 60 + "\n\n"
+                 "A conference room booking has been submitted with a SHOP ROUND. Please make the arrangements.\n\n"
+                 + text_block("BOOKING", pairs) + "\n" + text_block("GUESTS", people) + "\n"
+                 + (text_block("SAFETY & EXTRAS", extras) + "\n" if extras else "")
+                 + text_block("REQUESTER", who) + "\nAutomated notification from the SSC Admin Services Portal.\n")
+
+    def html_rows(rows):
+        return "".join(f"<tr><td style='padding:6px 10px;border-bottom:1px solid #F1F5F9;color:#64748B;width:38%'>{_html.escape(str(k))}</td>"
+                       f"<td style='padding:6px 10px;border-bottom:1px solid #F1F5F9;font-weight:700;color:#0F172A'>{_html.escape(str(v))}</td></tr>"
+                       for k, v in rows)
+
+    def html_block(title, rows):
+        return (f"<div style='font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#64748B;margin:18px 0 6px'>"
+                f"{_html.escape(title)}</div><table style='width:100%;border-collapse:collapse;font-size:13.5px'>{html_rows(rows)}</table>")
+
+    body_html = ("<!DOCTYPE html><html><head><meta charset='utf-8'></head>"
+                 "<body style=\"font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#F8FAFC;margin:0;padding:20px;color:#1E293B\">"
+                 "<div style='max-width:640px;margin:0 auto;background:#fff;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden'>"
+                 "<div style='background:linear-gradient(135deg,#002B49,#0B4F6C);color:#fff;padding:22px 26px'>"
+                 "<div style='font-size:19px;font-weight:800'>L&amp;T Precision Engineering &amp; Systems</div>"
+                 "<div style='font-size:13px;color:#93C5FD'>SSC Admin Services Portal</div>"
+                 "<div style='display:inline-block;margin-top:10px;background:#F59E0B;color:#78350F;font-size:11px;font-weight:800;"
+                 "padding:4px 10px;border-radius:20px;text-transform:uppercase'>Shop round requested</div></div>"
+                 "<div style='padding:22px 26px'>"
+                 "<p style='margin:0;font-size:13.5px;line-height:1.5'>A conference room booking has been submitted with a "
+                 "<strong>shop round</strong>. Please make the arrangements.</p>"
+                 + html_block("Booking", pairs) + html_block("Guests", people)
+                 + (html_block("Safety & extras", extras) if extras else "") + html_block("Requester", who)
+                 + "</div><div style='background:#F8FAFC;border-top:1px solid #E2E8F0;padding:14px 26px;font-size:12px;color:#64748B;"
+                   "text-align:center'>Automated notification from the SSC Admin Services Portal.</div></div></body></html>")
+    return subject, body_text, body_html
+
+
+def send_shop_round_email(conn, req_data, room_data, requester_data, shops, attendees, add_req_data=None):
+    """Tell the configured people that a booking asks for a shop round. Does nothing until To addresses are configured."""
+    rec = get_shop_round_recipients(conn)
+    if not rec['enabled'] or not rec['to']:
+        return {'success': False, 'status': 'NOT_CONFIGURED', 'recipients': [], 'cc': []}
+    subject, body_text, body_html = build_shop_round_email_content(req_data, room_data, requester_data, shops, attendees, add_req_data)
+    return _deliver(conn, req_data.get('id'), rec['to'], rec['cc'], subject, body_text, body_html, console_lines=(
+        f"Shop round: {shops} | Room: {room_data.get('room_name')} | Date: {req_data.get('request_date')} {req_data.get('start_time')}",
+        f"Requester: {requester_data.get('name')} ({requester_data.get('department_name')})"))
+
 
 def send_test_email(conn, custom_recipients=None):
     """Dispatch a test email to verify IT notification configuration."""

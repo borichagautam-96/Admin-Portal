@@ -13,3 +13,29 @@ scratch*
 apps/
 certs/
 samples/
+LAPTOP & MOBILE FORM APPLICATION/
+data/
+docs/
+tools/
+
+# screenshots from design / dark-mode audits and editor settings
+dark/
+light/
+.vscode/
+
+# files people attach to requests (kept next to the database)
+attachments/
+
+# release bundle files stay out of the image except the clean seed database
+deploy/*
+!deploy/seed/
+dist/
+backups/
+
+# nested caches and tool state never belong in the image
+**/__pycache__
+**/*.pyc
+**/.impeccable
+!deploy/seed/admin_portal.db
+
+redhat/

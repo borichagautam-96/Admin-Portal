@@ -22,9 +22,12 @@ Python standard-library backend, vanilla JavaScript frontend (no build step, no 
 ## Features
 
 - **Requests:** conference room booking (visual timetable with click or drag time selection and clash detection), pantry service, stationery, project flag-off, FAT, industrial visits.
-- **Device forms:** laptop and mobile device forms.
-- **Workflow:** approvals, tasks, notifications, comments and attachments.
+- **Device forms:** laptop and mobile device forms; only a Department Head can approve one (the initiator picks the DH, and can hand a waiting form to another DH; admins see forms stuck on an unavailable DH under "Needs an approver"), and the Security Console shows the approved passes.
+- **Workflow:** approvals, tasks, notifications, comments and attachments (the request's owner or an admin can remove a file; once a request is finished only an admin can).
 - **Insight:** dashboard, calendar, reports with Excel export, and a full audit trail.
+- **Home screen:** a time-of-day greeting, a count badge on each module tile that needs attention (pending, rejected or returned, to review), a "your day" strip (next booking, waiting for approval, needs your action), a one-tap rating bar, and a "Pending approvals" shortcut for admins.
+- **Smart room finder:** in the conference room booking, type what you need in plain words ("12 people, tomorrow 3 pm, projector") and get the free rooms that fit, tightest fit first, or the nearest free slots (same day, then the next week) when nothing is free; "Use this room" fills in the booking. Read-only, shows free/busy only and never who booked.
+- **Service ratings:** after a conference room or pantry service the requester rates it with one tap (1-5 stars, optional comment); admins see the satisfaction score, trend, split by service and room, and the low ratings on their dashboard.
 - **Administration:** master data, user management, feedback.
 - **E-mail alerts** through a company SMTP relay.
 - **Role-based access:** Employee, Admin Executive, Admin Manager, Super Admin.
@@ -118,7 +121,7 @@ The full list, with explanations, is in [.env.example](.env.example) and [docs/D
 
 ## Authentication and roles
 
-Users sign in with their PS number and domain password. The PS number must already exist in the Employee Master Register, so nobody is registered automatically at login.
+Users sign in with their PS number and domain password. A person the domain accepts who has no account yet gets an Employee account automatically (set `AUTO_CREATE_DOMAIN_USERS=false` to require an Admin to add people first); a deactivated account is never re-created.
 
 - The domain server is asked first (encrypted with StartTLS or `ldaps://`).
 - If no domain server can be reached, the account's **local password** is accepted instead. An Admin sets it in User Management, or you set it with `scripts/manage_users.py set-password`.

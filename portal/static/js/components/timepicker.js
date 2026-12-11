@@ -60,7 +60,15 @@ const TimePickerComponent = {
     if (this._inited) return;
     this._inited = true;
 
-    this.buildPopup();
+    // Build the popup defensively: if it fails once (e.g. the page was only
+    // half loaded), retry a few times instead of leaving native pickers up.
+    try {
+      this.buildPopup();
+    } catch (e) {
+      this._inited = false;
+      setTimeout(() => this.init(), 700);
+      return;
+    }
     this.scan();
 
     // Forms/views re-render their markup: enhance any time input added later
@@ -69,7 +77,59 @@ const TimePickerComponent = {
       this._scanTimer = setTimeout(() => this.scan(), 30);
     });
     mo.observe(document.body, { childList: true, subtree: true });
-    if (window.State?.subscribe) State.subscribe('viewChanged', () => this.scan());
+    // viewChanged re-scan. state.js loads before this file so State is
+    // normally ready here; poll defensively in case it ever is not.
+    if (window.State && State.subscribe) {
+      State.subscribe('viewChanged', () => this.scan());
+    } else {
+      const subPoll = setInterval(() => {
+        if (window.State && State.subscribe) {
+          State.subscribe('viewChanged', () => this.scan());
+          clearInterval(subPoll);
+        }
+      }, 400);
+      setTimeout(() => clearInterval(subPoll), 20000);
+    }
+
+    // Watchdog: shortly after load, any time input still unenhanced means the
+    // first pass missed it (half-loaded page, slow view render) - try again.
+    setTimeout(() => {
+      try {
+        if (document.querySelector('input[type="time"]:not([data-tp-done])')) this.scan();
+      } catch (e) { /* never let the watchdog break the page */ }
+    }, 2000);
+    setTimeout(() => {
+      try {
+        if (document.querySelector('input[type="time"]:not([data-tp-done])')) this.scan();
+      } catch (e) { /* never let the watchdog break the page */ }
+    }, 6000);
+
+    // Permanent safety net 1: a light periodic re-scan. One querySelectorAll
+    // every 700ms costs nothing when there is nothing to enhance, and it
+    // guarantees late-rendered forms (slow machines, throttled tabs, a heavy
+    // first load right after login) are picked up even if every event-based
+    // mechanism above was missed.
+    setInterval(() => {
+      try {
+        if (document.querySelector('input[type="time"]:not([data-tp-done])')) this.scan();
+      } catch (e) { /* never break the page */ }
+    }, 700);
+
+    // Permanent safety net 2: enhance at the moment of interaction. If the
+    // user ever clicks or tabs into a still-native time field, it is converted
+    // in the capture phase BEFORE the browser can react, so the native picker
+    // can never appear - whatever failed earlier (script timing, observers,
+    // event races). The subsequent click re-targets to the new companion
+    // (.dp-hidden-real is pointer-events:none) and opens the custom popup.
+    const rescue = (e) => {
+      try {
+        const t = e.target;
+        if (t && t.matches && t.matches('input[type="time"]:not([data-tp-done])')) this.scan();
+      } catch (e2) { /* never break the page */ }
+    };
+    document.addEventListener('pointerdown', rescue, true);
+    document.addEventListener('mousedown', rescue, true);
+    document.addEventListener('focusin', rescue, true);
 
     // Dismiss on outside click (accepts a pending selection), Escape (cancels)
     document.addEventListener('mousedown', (e) => {
@@ -100,6 +160,10 @@ const TimePickerComponent = {
   /* ------------------------------------------------------------------ */
 
   scan() {
+    // Self-heal: rebuild the popup if it was lost (partial page load, cleanup)
+    if (!this.popup || !document.body.contains(this.popup)) {
+      try { this.buildPopup(); } catch (e) { /* keep scanning regardless */ }
+    }
     document.querySelectorAll('input[type="time"]:not([data-tp-done])').forEach(i => this.enhance(i));
     // Keep companions in sync (covers programmatic .value assignments),
     // except the one currently being edited - it shows the pending preview.

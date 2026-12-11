@@ -1,0 +1,1392 @@
+/* =========================================================================
+ * GLASS layer: aurora backdrop, frosted surfaces, slide-pill indicators and
+ * spring motion (pairs with js/glass.js).
+ *
+ * Loads LAST. It only restyles; no markup or behaviour is changed, so
+ * removing this file (and its <link> + <script>) returns the previous look.
+ *
+ * Structure
+ *   1. Tokens (glass, springs, softer radii)
+ *   2. Aurora backdrop
+ *   3. Frosted surfaces (level 1 blurs, level 2 is just translucent)
+ *   4. Sidebar + navbar
+ *   5. Slide pill (shared by sidebar, tabs, toggles)
+ *   6. Buttons, inputs, tables
+ *   7. Overlays: modal, drawer, dropdowns, toasts
+ *   8. Login + module hub
+ *   9. Motion (springs, press, spotlight) - inside prefers-reduced-motion
+ * ========================================================================= */
+
+/* ---------- 1. Tokens ---------- */
+:root {
+  --glass-fill: rgba(255, 255, 255, 0.56);
+  --glass-fill-2: rgba(255, 255, 255, 0.42);
+  --glass-fill-strong: rgba(255, 255, 255, 0.82);
+  --glass-line: rgba(255, 255, 255, 0.72);
+  --glass-edge: rgba(19, 28, 43, 0.07);
+  --glass-blur: blur(18px) saturate(165%);
+  --glass-blur-strong: blur(28px) saturate(180%);
+  --glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(19, 28, 43, 0.03),
+    0 10px 30px -12px rgba(23, 60, 120, 0.22),
+    0 2px 6px -2px rgba(19, 28, 43, 0.06);
+  --glass-shadow-lift:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 22px 44px -16px rgba(23, 60, 120, 0.34),
+    0 4px 10px -4px rgba(19, 28, 43, 0.1);
+
+  /* Spring easings. glass.js replaces these with real spring curves
+     (CSS linear()); the cubic-béziers are the fallback. */
+  --spring-soft: cubic-bezier(0.34, 1.32, 0.52, 1);
+  --spring-snappy: cubic-bezier(0.3, 1.5, 0.5, 1);
+  --spring-bouncy: cubic-bezier(0.34, 1.7, 0.5, 1);
+  --spring-soft-dur: 560ms;
+  --spring-snappy-dur: 380ms;
+  --spring-bouncy-dur: 700ms;
+
+  /* Softer corners suit glass */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+
+  --bg-app: #E9EEF7;
+}
+
+/* ---------- 2. Aurora backdrop ---------- */
+html { background: #E9EEF7; }
+body { background: transparent !important; }
+.app-container, .app-main { background-color: transparent !important; }
+.app-main { background-image: none !important; }
+
+.glass-aurora {
+  position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background:
+    radial-gradient(90% 70% at 0% 0%, #DCE8FA 0%, transparent 60%),
+    linear-gradient(180deg, #EDF1F9 0%, #E6ECF6 100%);
+}
+.glass-aurora i {
+  position: absolute; border-radius: 50%; will-change: transform;
+  filter: blur(8px); opacity: 0.9;
+}
+.glass-aurora i:nth-child(1) { width: 52vw; height: 52vw; left: -12vw; top: -18vw; background: radial-gradient(closest-side, rgba(70, 130, 220, 0.50), rgba(70, 130, 220, 0)); }
+.glass-aurora i:nth-child(2) { width: 46vw; height: 46vw; right: -10vw; top: 6vh; background: radial-gradient(closest-side, rgba(242, 182, 50, 0.38), rgba(242, 182, 50, 0)); }
+.glass-aurora i:nth-child(3) { width: 50vw; height: 50vw; left: 22vw; bottom: -24vw; background: radial-gradient(closest-side, rgba(20, 184, 166, 0.34), rgba(20, 184, 166, 0)); }
+.glass-aurora i:nth-child(4) { width: 36vw; height: 36vw; right: 18vw; bottom: -10vw; background: radial-gradient(closest-side, rgba(139, 92, 246, 0.26), rgba(139, 92, 246, 0)); }
+
+/* ---------- 3. Frosted surfaces ---------- */
+/* Level 1: blurs what is behind it */
+.card-table-wrapper, .um-table-card, .um-header-card, .kpi-grid, .calendar-wrapper,
+.wizard-container, .multi-room-matrix-container, .df-card, .dfe-card, .fb-card, .fb-stat,
+.quota-card, .shop-round-card, .service-card, .quick-action-card, .hub-tile,
+.auth-form-container, .selection-status-card, .odc-package-card, .df-type-card {
+  background-color: var(--glass-fill) !important;
+  border: 1px solid var(--glass-line) !important;
+  box-shadow: var(--glass-shadow) !important;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .card-table-wrapper, .um-table-card, .um-header-card, .kpi-grid, .calendar-wrapper,
+  .wizard-container, .multi-room-matrix-container, .df-card, .dfe-card, .fb-card, .fb-stat,
+  .quota-card, .shop-round-card, .service-card, .quick-action-card, .hub-tile,
+  .auth-form-container, .selection-status-card, .odc-package-card, .df-type-card {
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card-table-wrapper, .um-table-card, .um-header-card, .kpi-grid, .calendar-wrapper,
+  .wizard-container, .df-card, .dfe-card, .fb-card, .service-card, .quick-action-card, .hub-tile {
+    background-color: rgba(255, 255, 255, 0.92) !important;
+  }
+}
+/* Page headers that are plain cards (not the dark dashboard hero) */
+.view-panel .page-header:not(#dashboardView .page-header) { border-radius: var(--radius-xl); }
+
+/* Level 2: sits inside level 1, translucent only (no nested blur cost) */
+.dfe-sec, .fb-item, .fb-dist, .pantry-item-card, .meal-card, .room-card-selector,
+.review-sections .detail-section, .diff-item-row, .df-empty, .dfe-appr, .dfe-agree {
+  background-color: var(--glass-fill-2) !important;
+  border: 1px solid rgba(255, 255, 255, 0.6) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(19, 28, 43, 0.04) !important;
+}
+/* KPI strip: the grid is the glass; cells are see-through dividers */
+.kpi-grid .kpi-card { background: transparent !important; box-shadow: none !important; border-color: rgba(19, 28, 43, 0.06) !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.kpi-grid { overflow: hidden; border-radius: var(--radius-xl); }
+
+/* Table chrome */
+.data-table thead th, .um-table thead th {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(232, 238, 246, 0.55)) !important;
+  border-bottom: 1px solid rgba(23, 76, 134, 0.14) !important;
+}
+.data-table tbody tr, .um-table tbody tr { background: transparent !important; transition: background-color 180ms ease; }
+.data-table tbody tr:hover, .um-table tbody tr:hover { background: rgba(255, 255, 255, 0.55) !important; }
+.data-table td, .um-table td { border-bottom-color: rgba(19, 28, 43, 0.06) !important; }
+.table-toolbar { background: transparent !important; }
+
+/* Dashboard hero keeps its navy but gains a glass sheen */
+#dashboardView .page-header {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 24px 48px -18px rgba(10, 29, 53, 0.55);
+}
+#dashboardView .page-header::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 38%);
+}
+
+/* ---------- 4. Sidebar + navbar ---------- */
+.app-sidebar {
+  background:
+    linear-gradient(180deg, rgba(18, 52, 92, 0.86), rgba(9, 28, 52, 0.92)) !important;
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
+  border-right: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.05), 14px 0 40px -22px rgba(9, 28, 52, 0.6);
+}
+.sidebar-header, .sidebar-footer { background: transparent !important; border-color: rgba(255, 255, 255, 0.1) !important; }
+.user-compact-card {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.app-navbar {
+  background-color: rgba(255, 255, 255, 0.5) !important;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-line) !important;
+  box-shadow: 0 8px 24px -16px rgba(23, 60, 120, 0.3);
+}
+
+/* ---------- 5. Slide pill ---------- */
+.glass-pill {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 0;
+  pointer-events: none; opacity: 0; will-change: transform, width, height;
+  transition: opacity 200ms ease;
+}
+.glass-pill.is-on { opacity: 1; }
+.has-pill > .nav-item, .has-pill > .um-tab, .has-pill > .fb-tab, .has-pill > .view-toggle-btn, .has-pill > .btn { position: relative; z-index: 1; }
+
+/* Sidebar: frosted glass lozenge with an amber edge light */
+.glass-pill--nav {
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.09));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 8px 20px -8px rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.glass-pill--nav::before {
+  content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px;
+  border-radius: 0 4px 4px 0; background: var(--sb-accent, #F2B632);
+  box-shadow: 0 0 12px 1px rgba(242, 182, 50, 0.7);
+}
+.glass-pill--hover {
+  border-radius: 12px; background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.sidebar-nav { position: relative; }
+.sidebar-nav.has-pill .nav-active-indicator { display: none; }
+.sidebar-nav.has-pill .nav-item { background: transparent !important; }
+.sidebar-nav.has-pill .nav-item.active { color: #fff; }
+html.sidebar-collapsed .glass-pill--nav::before, body.sidebar-collapsed .glass-pill--nav::before { top: 26%; bottom: 26%; }
+
+/* Filter tabs: brand-blue glass lozenge */
+.um-tabs.has-pill { position: relative; }
+.um-tabs.has-pill .um-tab {
+  background: rgba(255, 255, 255, 0.5) !important; border: 1px solid var(--glass-line);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+.um-tabs.has-pill .um-tab.active { background: transparent !important; border-color: transparent; box-shadow: none; color: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.um-tabs.has-pill .um-tab.active .um-tab-count { background: rgba(255, 255, 255, 0.26); color: #fff; }
+.glass-pill--tab {
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, #2F6DB6 0%, #174C86 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 10px 20px -8px rgba(23, 76, 134, 0.7);
+}
+/* The device-forms tabs already run their own pill: give it the same glass look */
+.df-tab-ind { background: linear-gradient(180deg, #2F6DB6 0%, #174C86 100%) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 10px 20px -8px rgba(23, 76, 134, 0.7) !important; }
+.df-tabs.has-ind .um-tab.active { color: #fff !important; }
+
+/* Segmented toggles (calendar Day/Week/Month, dashboard Today/Tomorrow/Week) */
+.calendar-view-toggle, .glass-seg {
+  position: relative; display: inline-flex; gap: 2px; padding: 4px; border-radius: 14px;
+  background: rgba(19, 28, 43, 0.07) !important; box-shadow: inset 0 1px 3px rgba(19, 28, 43, 0.1);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.glass-seg .btn { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: var(--text-secondary); }
+.glass-seg .btn.active { color: var(--primary); }
+.calendar-view-toggle .view-toggle-btn.active { background: transparent !important; box-shadow: none !important; }
+.glass-pill--seg {
+  border-radius: 10px; background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 1) inset, 0 4px 12px -3px rgba(19, 28, 43, 0.22);
+}
+
+/* Underline tabs (feedback): a soft glass wash instead of a border */
+.fb-tabs.has-pill { position: relative; border-bottom-color: transparent !important; }
+.fb-tabs.has-pill .fb-tab, .fb-tabs.has-pill .fb-tab.is-active { border-bottom-color: transparent !important; }
+.glass-pill--underline {
+  border-radius: var(--radius-md); background: rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 1px 0 #fff, 0 6px 16px -8px rgba(23, 76, 134, 0.4), inset 0 -2px 0 var(--primary);
+}
+
+/* ---------- 6. Buttons + inputs ---------- */
+/* Hero action: amber glass, as before but with depth */
+#dashboardView .page-header .btn-primary {
+  background: linear-gradient(180deg, #F8CB5C 0%, #F2B632 100%) !important; color: #1B1405 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 10px 24px -8px rgba(242, 182, 50, 0.65);
+}
+/* Sidebar sign-out: translucent on the navy glass */
+.sidebar-signout-btn {
+  background: rgba(255, 255, 255, 0.07) !important; border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+.sidebar-signout-btn:hover { background: rgba(255, 255, 255, 0.14) !important; }
+.btn { border-radius: var(--radius-md); }
+.btn-primary:not(#dashboardView .page-header .btn-primary) {
+  background: linear-gradient(180deg, #2F6DB6 0%, #174C86 100%) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 18px -8px rgba(23, 76, 134, 0.7);
+}
+.btn-success { background: linear-gradient(180deg, #1E8559 0%, #126A44 100%) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 18px -8px rgba(31, 138, 91, 0.6); }
+.btn-danger { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 18px -8px rgba(214, 69, 69, 0.55); }
+.btn-secondary:not(.sidebar-signout-btn), .btn-outline:not(.sidebar-signout-btn) {
+  background: rgba(255, 255, 255, 0.55) !important; border: 1px solid var(--glass-line) !important;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 3px rgba(19, 28, 43, 0.08);
+}
+.btn-secondary:not(.sidebar-signout-btn):hover:not(:disabled), .btn-outline:not(.sidebar-signout-btn):hover:not(:disabled) { background: rgba(255, 255, 255, 0.85) !important; }
+
+.form-input, .form-select, .form-textarea, .table-search-box, .auth-input {
+  background-color: rgba(255, 255, 255, 0.6) !important;
+  border: 1px solid rgba(19, 28, 43, 0.12) !important;
+  box-shadow: inset 0 1px 2px rgba(19, 28, 43, 0.06) !important;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  transition: box-shadow var(--spring-snappy-dur) var(--spring-snappy), border-color 160ms ease, background-color 160ms ease;
+}
+.form-input:focus, .form-select:focus, .form-textarea:focus, .table-search-box:focus-within, .auth-input:focus-within {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 4px rgba(47, 109, 182, 0.18), inset 0 1px 2px rgba(19, 28, 43, 0.04) !important;
+  outline: none;
+}
+
+/* ---------- 7. Overlays ---------- */
+/* Popups that live inside another blurred surface (navbar, cards) cannot blur the page
+   behind them (a Chrome backdrop-filter rule), so they stay almost opaque for legibility. */
+
+.modal-overlay.active, .drawer-overlay.active {
+  background: rgba(14, 30, 56, 0.28) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(120%); backdrop-filter: blur(8px) saturate(120%);
+}
+.modal-dialog, .drawer-panel, .notifications-dropdown, .dp-popup, .tp-popup {
+  background-color: var(--glass-fill-strong) !important;
+  border: 1px solid var(--glass-line) !important;
+  -webkit-backdrop-filter: var(--glass-blur-strong); backdrop-filter: var(--glass-blur-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 30px 70px -20px rgba(14, 30, 56, 0.5), 0 6px 16px -6px rgba(14, 30, 56, 0.16) !important;
+}
+.notifications-dropdown, .dp-popup, .tp-popup { background-color: rgba(255, 255, 255, 0.95) !important; }
+.modal-dialog { border-radius: var(--radius-xl); }
+.modal-footer, .drawer-footer { background: rgba(255, 255, 255, 0.35) !important; border-top: 1px solid rgba(19, 28, 43, 0.08) !important; }
+.drawer-header, .modal-header, .notif-header { background: transparent !important; border-bottom-color: rgba(19, 28, 43, 0.08) !important; }
+.toast {
+  background-color: rgba(255, 255, 255, 0.82) !important; color: var(--text-main) !important;
+  border: 1px solid var(--glass-line) !important; border-radius: var(--radius-lg);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 1px 0 #fff, 0 16px 36px -12px rgba(14, 30, 56, 0.45) !important;
+}
+.toast-success { box-shadow: inset 3px 0 0 #1F9D63, inset 0 1px 0 #fff, 0 16px 36px -12px rgba(14, 30, 56, 0.45) !important; }
+.toast-error { box-shadow: inset 3px 0 0 #D64545, inset 0 1px 0 #fff, 0 16px 36px -12px rgba(14, 30, 56, 0.45) !important; }
+
+/* ---------- 8. Login + module hub ---------- */
+.auth-split-screen { background: transparent !important; }
+.auth-split-screen > *:last-child { background: transparent !important; background-image: none !important; }
+.auth-form-container.auth-card-login { background-color: var(--glass-fill-strong) !important; border-radius: var(--radius-xl); overflow: hidden; }
+.auth-card-band { background: linear-gradient(135deg, rgba(14, 39, 69, 0.94), rgba(23, 76, 134, 0.9)) !important; }
+.hub-tile { border-radius: var(--radius-xl); }
+.hub-dash-link {
+  background: linear-gradient(180deg, rgba(31, 78, 140, 0.95), rgba(14, 39, 69, 0.96)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 18px 36px -14px rgba(14, 39, 69, 0.7) !important;
+}
+
+/* Light orb: follows the pointer UNDER the glass, so it shows through the frost */
+.glass-orb {
+  position: fixed; left: 0; top: 0; width: 560px; height: 560px; margin: -280px 0 0 -280px; z-index: -1;
+  pointer-events: none; opacity: 0; will-change: transform;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.95), rgba(160, 200, 255, 0.35) 55%, rgba(160, 200, 255, 0));
+  transition: opacity 500ms ease;
+}
+.glass-orb.is-on { opacity: 0.85; }
+.glass-pill--hover { transition: opacity 180ms ease, transform var(--spring-soft-dur) var(--spring-soft), width var(--spring-soft-dur) var(--spring-soft), height var(--spring-soft-dur) var(--spring-soft); }
+
+/* ---------- 9. Motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* Slow aurora drift, transform only */
+  @keyframes glass-drift-a { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(6vw, 5vh, 0) scale(1.12); } }
+  @keyframes glass-drift-b { from { transform: translate3d(0, 0, 0) scale(1.05); } to { transform: translate3d(-7vw, 4vh, 0) scale(0.95); } }
+  .glass-aurora i:nth-child(odd) { animation: glass-drift-a 26s ease-in-out infinite alternate; }
+  .glass-aurora i:nth-child(even) { animation: glass-drift-b 32s ease-in-out infinite alternate; }
+
+  /* Press + hover springs (whileHover / whileTap) */
+  .btn, .um-tab, .view-toggle-btn, .fb-tab, .hub-dash-link, .nav-item, .btn-icon {
+    transition: transform var(--spring-snappy-dur) var(--spring-snappy), background-color 160ms ease, box-shadow 220ms ease, color 160ms ease, border-color 160ms ease;
+  }
+  .btn:hover:not(:disabled), .hub-dash-link:hover { transform: translateY(-1px) scale(1.02); }
+  .btn:active:not(:disabled), .um-tab:active, .view-toggle-btn:active, .hub-dash-link:active { transform: scale(0.95); transition-duration: 90ms; }
+  .nav-item:active { transform: scale(0.97); transition-duration: 90ms; }
+
+  .kpi-grid .kpi-card, .quick-action-card, .hub-tile, .service-card, .df-type-card, .odc-package-card, .room-card-selector, .pantry-item-card {
+    transition: transform var(--spring-soft-dur) var(--spring-soft), box-shadow 320ms ease, background-color 200ms ease, border-color 200ms ease;
+  }
+  .quick-action-card:hover, .hub-tile:hover, .service-card:hover, .df-type-card:hover, .odc-package-card:hover {
+    transform: translateY(-4px) scale(1.012);
+    box-shadow: var(--glass-shadow-lift) !important;
+  }
+  .quick-action-card:active, .hub-tile:active, .service-card:active { transform: scale(0.985); transition-duration: 100ms; }
+
+  /* Entrances: replace the ease-out of the page choreography with a spring */
+  @keyframes glass-in { from { opacity: 0; transform: translateY(22px) scale(0.975); } to { opacity: 1; transform: none; } }
+  .view-panel > .lt-in { animation: glass-in var(--spring-soft-dur) var(--spring-soft) calc(var(--i, 0) * 70ms) backwards !important; }
+  @keyframes glass-rise { from { opacity: 0; transform: translateY(18px) scale(0.96); } to { opacity: 1; transform: none; } }
+  .view-panel.active .kpi-card.fx-rise { animation: glass-rise var(--spring-soft-dur) var(--spring-soft) calc(var(--i, 0) * 60ms) backwards; }
+
+  /* Modals / drawers / popovers / toasts spring in */
+  @keyframes glass-pop { from { opacity: 0; transform: translateY(26px) scale(0.93); } to { opacity: 1; transform: none; } }
+  .modal-overlay.active .modal-dialog { animation: glass-pop var(--spring-bouncy-dur) var(--spring-bouncy) both; }
+  .notifications-dropdown.active { animation: glass-pop var(--spring-soft-dur) var(--spring-soft) both; transform-origin: top right; }
+  .dp-popup, .tp-popup { animation: glass-pop var(--spring-snappy-dur) var(--spring-snappy) both; }
+  .drawer-panel { transition: transform var(--spring-soft-dur) var(--spring-soft), opacity 240ms ease !important; }
+  @keyframes glass-toast { from { opacity: 0; transform: translateY(24px) scale(0.9); } to { opacity: 1; transform: none; } }
+  .toast { animation: glass-toast var(--spring-bouncy-dur) var(--spring-bouncy) both !important; }
+
+  /* Login card */
+  @keyframes glass-float { from { opacity: 0; transform: translateY(34px) scale(0.95); } to { opacity: 1; transform: none; } }
+  .auth-form-container { animation: glass-float 800ms var(--spring-bouncy) 120ms both; }
+
+  /* Pill: opacity only in CSS; position + stretch come from glass.js (WAAPI) */
+  .glass-pill { transition: opacity 200ms ease, background-color 200ms ease; }
+}
+
+/* Small screens: lighter blur keeps scrolling smooth */
+@media (max-width: 760px) {
+  :root { --glass-blur: blur(12px) saturate(150%); --glass-blur-strong: blur(18px) saturate(160%); }
+  .glass-aurora i { filter: none; }
+}
+
+/* =========================================================================
+ * 10. DARK MODE: black canvas, orange accent (toggle: js/glass.js)
+ * Overrides the tokens first, then the few places the light glass hard-codes
+ * white. Orange fills carry near-black text for contrast.
+ * ========================================================================= */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --primary-h: 24; --primary-s: 100%; --primary-l: 55%;
+  --primary: #FF7A1A;
+  --primary-hover: #FF9340;
+  --primary-subtle: rgba(255, 122, 26, 0.14);
+  --primary-text: #FFA45E;
+  --bg-app: #000000;
+  --bg-surface: #0E0E10;
+  --bg-surface-raised: #161618;
+  --bg-subtle: #131315;
+  --bg-hover: #1E1E21;
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.17);
+  --border-focus: #FF7A1A;
+  --text-main: #F6F3EF;
+  --text-secondary: #D2CCC4;
+  --text-muted: #9C958B;
+  --text-inverted: #000000;
+
+  --status-approved-bg: rgba(52, 211, 120, 0.14);  --status-approved-border: rgba(52, 211, 120, 0.38);  --status-approved-text: #6EE7A3;
+  --status-pending-bg: rgba(255, 176, 32, 0.14);   --status-pending-border: rgba(255, 176, 32, 0.4);    --status-pending-text: #FFC857;
+  --status-progress-bg: rgba(96, 165, 250, 0.14);  --status-progress-border: rgba(96, 165, 250, 0.4);   --status-progress-text: #93C5FD;
+  --status-rejected-bg: rgba(248, 90, 90, 0.14);   --status-rejected-border: rgba(248, 90, 90, 0.4);    --status-rejected-text: #FCA5A5;
+  --status-draft-bg: rgba(255, 255, 255, 0.07);    --status-draft-border: rgba(255, 255, 255, 0.18);     --status-draft-text: #CFC9C1;
+  --room-ganga: #60A5FA; --room-godavari: #4ADE80; --room-yamuna: #C4A1F5;
+
+  --sb-bg: #0A0A0B; --sb-bg-deep: #050505; --sb-accent: #FF7A1A;
+  --sb-line: rgba(255, 255, 255, 0.09); --sb-text: #B9B2A8; --sb-muted: #7C766D;
+
+  --glass-fill: rgba(24, 24, 27, 0.58);
+  --glass-fill-2: rgba(38, 38, 42, 0.42);
+  --glass-fill-strong: rgba(18, 18, 20, 0.9);
+  --glass-line: rgba(255, 255, 255, 0.1);
+  --glass-edge: rgba(0, 0, 0, 0.5);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 -1px 0 rgba(0, 0, 0, 0.4), 0 14px 34px -14px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(0, 0, 0, 0.3);
+  --glass-shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 24px 48px -16px rgba(0, 0, 0, 0.9), 0 0 36px -10px rgba(255, 122, 26, 0.38);
+  --grid-line: rgba(255, 255, 255, 0.03);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 6px 14px -4px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 14px 28px -8px rgba(0, 0, 0, 0.75);
+  --shadow-xl: 0 26px 48px -12px rgba(0, 0, 0, 0.85);
+}
+[data-theme="dark"] html, html[data-theme="dark"] { background: #000; }
+
+/* Backdrop: black with slow ember glows */
+[data-theme="dark"] .glass-aurora { background: radial-gradient(90% 70% at 0% 0%, #1A0E05 0%, transparent 60%), linear-gradient(180deg, #050505 0%, #000 100%); }
+[data-theme="dark"] .glass-aurora i:nth-child(1) { background: radial-gradient(closest-side, rgba(255, 106, 0, 0.30), rgba(255, 106, 0, 0)); }
+[data-theme="dark"] .glass-aurora i:nth-child(2) { background: radial-gradient(closest-side, rgba(255, 170, 40, 0.20), rgba(255, 170, 40, 0)); }
+[data-theme="dark"] .glass-aurora i:nth-child(3) { background: radial-gradient(closest-side, rgba(220, 60, 20, 0.22), rgba(220, 60, 20, 0)); }
+[data-theme="dark"] .glass-aurora i:nth-child(4) { background: radial-gradient(closest-side, rgba(255, 130, 60, 0.14), rgba(255, 130, 60, 0)); }
+[data-theme="dark"] .glass-orb { background: radial-gradient(closest-side, rgba(255, 140, 60, 0.5), rgba(255, 110, 20, 0.16) 55%, rgba(255, 110, 20, 0)); }
+[data-theme="dark"] .glass-orb.is-on { opacity: 0.7; }
+
+/* Surfaces */
+[data-theme="dark"] .app-navbar { background-color: rgba(8, 8, 9, 0.62) !important; box-shadow: 0 10px 28px -16px #000; }
+[data-theme="dark"] .app-sidebar { background: linear-gradient(180deg, rgba(14, 14, 16, 0.9), rgba(4, 4, 5, 0.95)) !important; box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04), 14px 0 40px -22px #000; }
+[data-theme="dark"] .data-table thead th, [data-theme="dark"] .um-table thead th { background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.025)) !important; border-bottom-color: rgba(255, 122, 26, 0.3) !important; color: var(--text-muted); }
+[data-theme="dark"] .data-table tbody tr:hover, [data-theme="dark"] .um-table tbody tr:hover { background: rgba(255, 122, 26, 0.07) !important; }
+[data-theme="dark"] .data-table td, [data-theme="dark"] .um-table td { border-bottom-color: rgba(255, 255, 255, 0.06) !important; }
+[data-theme="dark"] .dfe-sec, [data-theme="dark"] .fb-item, [data-theme="dark"] .fb-dist, [data-theme="dark"] .pantry-item-card, [data-theme="dark"] .meal-card,
+[data-theme="dark"] .room-card-selector, [data-theme="dark"] .review-sections .detail-section, [data-theme="dark"] .diff-item-row, [data-theme="dark"] .df-empty,
+[data-theme="dark"] .dfe-appr, [data-theme="dark"] .dfe-agree {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.5) !important;
+}
+[data-theme="dark"] .kpi-grid .kpi-card { border-color: rgba(255, 255, 255, 0.07) !important; }
+[data-theme="dark"] #dashboardView .page-header {
+  background: radial-gradient(120% 140% at 100% 0%, rgba(255, 122, 26, 0.34) 0%, rgba(255, 122, 26, 0) 50%), linear-gradient(135deg, #060606 0%, #120B06 55%, #2A1305 100%);
+  border-color: rgba(255, 140, 60, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 190, 140, 0.18), 0 24px 52px -18px rgba(0, 0, 0, 0.9), 0 0 60px -24px rgba(255, 122, 26, 0.5);
+}
+
+/* Orange accent fills carry dark text */
+[data-theme="dark"] .btn-primary:not(#dashboardView .page-header .btn-primary),
+[data-theme="dark"] #dashboardView .page-header .btn-primary {
+  background: linear-gradient(180deg, #FF9340 0%, #F26A00 100%) !important; color: #1A0B00 !important; font-weight: 700;
+  border-color: rgba(255, 200, 150, 0.4) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 10px 24px -8px rgba(255, 106, 0, 0.7);
+}
+[data-theme="dark"] .btn-primary svg { color: #1A0B00; }
+[data-theme="dark"] .btn-secondary:not(.sidebar-signout-btn), [data-theme="dark"] .btn-outline:not(.sidebar-signout-btn) {
+  background: rgba(255, 255, 255, 0.06) !important; color: var(--text-main); border-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+[data-theme="dark"] .btn-secondary:not(.sidebar-signout-btn):hover:not(:disabled), [data-theme="dark"] .btn-outline:not(.sidebar-signout-btn):hover:not(:disabled) {
+  background: rgba(255, 122, 26, 0.16) !important; border-color: rgba(255, 122, 26, 0.5) !important; color: #FFC9A0;
+}
+[data-theme="dark"] .btn-success { background: linear-gradient(180deg, #34D378 0%, #1FA45C 100%) !important; color: #03160B !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 18px -8px rgba(52, 211, 120, 0.5); }
+[data-theme="dark"] .btn-danger { background: linear-gradient(180deg, #F86B6B 0%, #D63A3A 100%) !important; color: #fff !important; }
+[data-theme="dark"] .sidebar-signout-btn { background: rgba(255, 255, 255, 0.05) !important; border-color: rgba(255, 255, 255, 0.14) !important; }
+
+/* Slide pills */
+[data-theme="dark"] .glass-pill--nav { background: linear-gradient(180deg, rgba(255, 122, 26, 0.32), rgba(255, 122, 26, 0.1)); box-shadow: inset 0 1px 0 rgba(255, 190, 140, 0.35), inset 0 0 0 1px rgba(255, 140, 60, 0.4), 0 6px 14px -6px rgba(255, 106, 0, 0.35); }
+[data-theme="dark"] .glass-pill--nav::before { background: #FF7A1A; box-shadow: 0 0 10px 1px rgba(255, 122, 26, 0.55); }
+[data-theme="dark"] .glass-pill--hover { background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+[data-theme="dark"] .glass-pill--tab, [data-theme="dark"] .df-tab-ind { background: linear-gradient(180deg, #FF9340 0%, #F26A00 100%) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 10px 22px -8px rgba(255, 106, 0, 0.75) !important; }
+[data-theme="dark"] .um-tabs.has-pill .um-tab { background: rgba(255, 255, 255, 0.06) !important; border-color: rgba(255, 255, 255, 0.1); color: var(--text-secondary); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07); }
+[data-theme="dark"] .um-tabs.has-pill .um-tab.active, [data-theme="dark"] .df-tabs.has-ind .um-tab.active { background: transparent !important; color: #1A0B00 !important; font-weight: 700; }
+[data-theme="dark"] .um-tabs.has-pill .um-tab.active .um-tab-count { background: rgba(26, 11, 0, 0.18); color: #1A0B00; }
+[data-theme="dark"] .um-tab-count { background-color: rgba(255, 255, 255, 0.1); }
+[data-theme="dark"] .calendar-view-toggle, [data-theme="dark"] .glass-seg { background: rgba(255, 255, 255, 0.06) !important; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6); }
+[data-theme="dark"] .glass-pill--seg { background: linear-gradient(180deg, #FF9340, #F26A00); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 14px -3px rgba(255, 106, 0, 0.7); }
+[data-theme="dark"] .glass-seg .btn.active, [data-theme="dark"] .calendar-view-toggle .view-toggle-btn.active { color: #1A0B00 !important; font-weight: 700; }
+[data-theme="dark"] .glass-pill--underline { background: rgba(255, 122, 26, 0.14); box-shadow: inset 0 1px 0 rgba(255, 200, 150, 0.2), inset 0 -2px 0 #FF7A1A; }
+
+/* Inputs */
+[data-theme="dark"] .form-input, [data-theme="dark"] .form-select, [data-theme="dark"] .form-textarea, [data-theme="dark"] .table-search-box, [data-theme="dark"] .auth-input {
+  background-color: rgba(255, 255, 255, 0.05) !important; border-color: rgba(255, 255, 255, 0.13) !important; color: var(--text-main) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55) !important;
+}
+[data-theme="dark"] .form-input:focus, [data-theme="dark"] .form-select:focus, [data-theme="dark"] .form-textarea:focus, [data-theme="dark"] .table-search-box:focus-within, [data-theme="dark"] .auth-input:focus-within {
+  background-color: rgba(255, 255, 255, 0.09) !important; border-color: #FF7A1A !important; box-shadow: 0 0 0 4px rgba(255, 122, 26, 0.22), inset 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+}
+[data-theme="dark"] input::placeholder, [data-theme="dark"] textarea::placeholder { color: #7D776E; }
+[data-theme="dark"] input, [data-theme="dark"] select, [data-theme="dark"] textarea { color: var(--text-main); }
+[data-theme="dark"] select option { background: #141416; color: #F6F3EF; }
+
+/* Overlays */
+[data-theme="dark"] .modal-overlay.active, [data-theme="dark"] .drawer-overlay.active { background: rgba(0, 0, 0, 0.6) !important; }
+[data-theme="dark"] .modal-dialog, [data-theme="dark"] .drawer-panel, [data-theme="dark"] .notifications-dropdown, [data-theme="dark"] .dp-popup, [data-theme="dark"] .tp-popup {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 30px 70px -20px #000, 0 0 40px -18px rgba(255, 122, 26, 0.45) !important;
+}
+[data-theme="dark"] .notifications-dropdown, [data-theme="dark"] .dp-popup, [data-theme="dark"] .tp-popup { background-color: rgba(16, 16, 18, 0.97) !important; }
+[data-theme="dark"] .modal-footer, [data-theme="dark"] .drawer-footer { background: rgba(255, 255, 255, 0.03) !important; border-top-color: rgba(255, 255, 255, 0.08) !important; }
+[data-theme="dark"] .drawer-header, [data-theme="dark"] .modal-header, [data-theme="dark"] .notif-header { border-bottom-color: rgba(255, 255, 255, 0.08) !important; }
+[data-theme="dark"] .toast { background-color: rgba(20, 20, 22, 0.9) !important; color: var(--text-main) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 36px -12px #000 !important; }
+[data-theme="dark"] .dp-day.dp-selected { background-color: #FF7A1A; color: #1A0B00; }
+[data-theme="dark"] .dp-day.dp-today { box-shadow: inset 0 0 0 2px #FF7A1A; color: #FFA45E; }
+[data-theme="dark"] .dp-today-btn { color: #FFA45E; }
+
+/* Login + hub */
+[data-theme="dark"] .auth-form-container.auth-card-login { background-color: var(--glass-fill-strong) !important; }
+[data-theme="dark"] .auth-card-band { background: linear-gradient(135deg, rgba(10, 10, 10, 0.96), rgba(70, 30, 6, 0.92)) !important; }
+[data-theme="dark"] .module-hub {
+  background: radial-gradient(1100px 620px at 8% -6%, rgba(255, 106, 0, 0.2), transparent 70%), radial-gradient(900px 560px at 96% 8%, rgba(255, 170, 40, 0.12), transparent 68%),
+              radial-gradient(1000px 640px at 70% 108%, rgba(220, 60, 20, 0.16), transparent 70%), #000;
+}
+[data-theme="dark"] .hub-dash-link { background: linear-gradient(180deg, #FF9340, #E85F00) !important; color: #1A0B00 !important; border-color: rgba(255, 210, 170, 0.5) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 18px 36px -14px rgba(255, 106, 0, 0.7) !important; }
+[data-theme="dark"] .hub-dash-link * { color: #1A0B00 !important; }
+[data-theme="dark"] .hub-tile { background-blend-mode: normal; }
+[data-theme="dark"] .hub-tile { background-image: linear-gradient(160deg, color-mix(in srgb, var(--tile, #FF7A1A) 20%, transparent), rgba(255, 255, 255, 0.02) 60%) !important; }
+[data-theme="dark"] .hub-tile::after { opacity: 0.35; }
+
+/* ---------- Theme switch (sun / moon) ---------- */
+.theme-switch {
+  position: relative; display: inline-flex; align-items: center; width: 66px; height: 34px; padding: 3px; border-radius: 999px; flex: none;
+  border: 1px solid var(--glass-line); background: rgba(19, 28, 43, 0.08); cursor: pointer;
+  box-shadow: inset 0 1px 3px rgba(19, 28, 43, 0.14);
+}
+.theme-switch svg { position: relative; z-index: 1; width: 16px; height: 16px; flex: 1; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--text-muted); transition: color 200ms ease; }
+.theme-switch .ts-thumb {
+  position: absolute; left: 3px; top: 3px; width: 28px; height: 26px; border-radius: 999px;
+  background: linear-gradient(180deg, #fff, #E8EEF6); box-shadow: 0 2px 8px rgba(19, 28, 43, 0.3), inset 0 1px 0 #fff;
+  transition: transform var(--spring-bouncy-dur) var(--spring-bouncy), background 300ms ease;
+}
+.theme-switch[aria-checked="true"] .ts-thumb { transform: translateX(31px); background: linear-gradient(180deg, #FF9340, #F26A00); box-shadow: 0 2px 12px rgba(255, 106, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+.theme-switch[aria-checked="false"] .ts-sun, .theme-switch[aria-checked="true"] .ts-moon { color: #1A0B00; }
+.theme-switch[aria-checked="true"] .ts-sun, .theme-switch[aria-checked="false"] .ts-moon { color: var(--text-muted); }
+[data-theme="dark"] .theme-switch { background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7); }
+.theme-switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.theme-switch--float { position: fixed; top: 14px; right: 18px; z-index: 100; }
+.hub-top-actions .theme-switch, .navbar-right .theme-switch { margin-right: 10px; }
+@media (prefers-reduced-motion: reduce) { .theme-switch .ts-thumb { transition: none; } }
+
+/* Theme flip: glass.js swaps the palette inside one transition-free frame
+   (html.theme-swap) and the visible change is a composited circular reveal
+   (section 21). Do NOT cross-fade per element here - fading box-shadow and
+   color on every element at once (the old html.theme-fade *) is what made
+   the theme switch laggy. theme-swap also silences every "transition: all"
+   component for the single frame of the recolor. */
+html.theme-swap, html.theme-swap * { transition: none !important; }
+
+/* ---------- 10b. Dark mode: components with hard-coded light colours (inline styles) ---------- */
+[data-theme="dark"] [style*="background-color: #EFF6FF" i],
+[data-theme="dark"] [style*="background: #EFF6FF" i],
+[data-theme="dark"] [style*="background-color: #F8FAFC" i],
+[data-theme="dark"] [style*="background: #F8FAFC" i],
+[data-theme="dark"] [style*="background-color: #E8EEF6" i],
+[data-theme="dark"] [style*="background: #E8EEF6" i] { background-color: rgba(255, 122, 26, 0.10) !important; }
+[data-theme="dark"] [style*="background-color: #ECFDF5" i],
+[data-theme="dark"] [style*="background: #ECFDF5" i],
+[data-theme="dark"] [style*="background-color: #F0FDF4" i],
+[data-theme="dark"] [style*="background: #F0FDF4" i],
+[data-theme="dark"] [style*="background-color: #DCFCE7" i],
+[data-theme="dark"] [style*="background: #DCFCE7" i] { background-color: rgba(52, 211, 120, 0.12) !important; }
+[data-theme="dark"] [style*="background-color: #FEF2F2" i],
+[data-theme="dark"] [style*="background: #FEF2F2" i],
+[data-theme="dark"] [style*="background-color: #FEE2E2" i],
+[data-theme="dark"] [style*="background: #FEE2E2" i] { background-color: rgba(248, 90, 90, 0.13) !important; }
+[data-theme="dark"] [style*="background-color: #FEF3C7" i],
+[data-theme="dark"] [style*="background: #FEF3C7" i],
+[data-theme="dark"] [style*="background-color: #FFFBEB" i],
+[data-theme="dark"] [style*="background: #FFFBEB" i],
+[data-theme="dark"] [style*="background-color: #FFF1E3" i],
+[data-theme="dark"] [style*="background: #FFF1E3" i],
+[data-theme="dark"] [style*="background-color: #FFEDD5" i],
+[data-theme="dark"] [style*="background: #FFEDD5" i] { background-color: rgba(255, 176, 32, 0.13) !important; }
+[data-theme="dark"] [style*="background-color: #F5F3FF" i],
+[data-theme="dark"] [style*="background: #F5F3FF" i],
+[data-theme="dark"] [style*="background-color: #EDE9FE" i],
+[data-theme="dark"] [style*="background: #EDE9FE" i] { background-color: rgba(167, 139, 250, 0.14) !important; }
+[data-theme="dark"] [style*="background-color: #FFFFFF" i],
+[data-theme="dark"] [style*="background: #FFFFFF" i],
+[data-theme="dark"] [style*="background-color: #E2E8F0" i],
+[data-theme="dark"] [style*="background: #E2E8F0" i] { background-color: rgba(255, 255, 255, 0.06) !important; }
+[data-theme="dark"] [style*="color: #991B1B" i] { color: #FCA5A5 !important; }
+[data-theme="dark"] [style*="color: #6D28D9" i] { color: #C4B5FD !important; }
+[data-theme="dark"] [style*="color: #1E40AF" i],
+[data-theme="dark"] [style*="color: #1E3A8A" i] { color: #FFC9A0 !important; }
+[data-theme="dark"] [style*="color: #059669" i],
+[data-theme="dark"] [style*="color: #065F46" i],
+[data-theme="dark"] [style*="color: #166534" i],
+[data-theme="dark"] [style*="color: #15803D" i] { color: #6EE7A3 !important; }
+[data-theme="dark"] [style*="color: #92400E" i],
+[data-theme="dark"] [style*="color: #78350F" i] { color: #FFC857 !important; }
+[data-theme="dark"] [style*="#BFDBFE" i],
+[data-theme="dark"] [style*="#DBEAFE" i] { border-color: rgba(255, 122, 26, 0.32) !important; }
+[data-theme="dark"] [style*="#A7F3D0" i],
+[data-theme="dark"] [style*="#BBF7D0" i] { border-color: rgba(52, 211, 120, 0.4) !important; }
+[data-theme="dark"] [style*="#FECACA" i],
+[data-theme="dark"] [style*="#FCA5A5" i] { border-color: rgba(248, 90, 90, 0.4) !important; }
+[data-theme="dark"] [style*="#FDE68A" i],
+[data-theme="dark"] [style*="#FCD34D" i] { border-color: rgba(255, 176, 32, 0.42) !important; }
+[data-theme="dark"] [style*="#DDD6FE" i] { border-color: rgba(167, 139, 250, 0.4) !important; }
+[data-theme="dark"] [style*="#E2E8F0" i],
+[data-theme="dark"] [style*="#CBD5E1" i] { border-color: rgba(255, 255, 255, 0.14) !important; }
+
+/* Calendar today marker, billing matrix, brand pane, hub chips */
+[data-theme="dark"] .month-day-cell.today .month-day-number { background-color: #FF7A1A; box-shadow: none; color: #1A0B00; font-weight: 700; }
+[data-theme="dark"] .month-day-cell.today, [data-theme="dark"] .month-cell.today { background-color: rgba(255, 122, 26, 0.08); }
+[data-theme="dark"] .billing-matrix-table td.sticky-col { background-color: #121214; }
+[data-theme="dark"] .billing-matrix-table th.sticky-col { background-color: #1A1A1D; }
+[data-theme="dark"] .auth-brand-pane {
+  background: radial-gradient(90% 60% at 100% 0%, rgba(255, 106, 0, 0.30), transparent 60%), radial-gradient(80% 60% at 0% 100%, rgba(220, 60, 20, 0.22), transparent 60%), linear-gradient(135deg, #050505 0%, #0C0805 55%, #1A0D04 100%);
+  box-shadow: 4px 0 28px rgba(0, 0, 0, 0.6);
+}
+[data-theme="dark"] .auth-portal-title span { color: #FFA45E; }
+[data-theme="dark"] .auth-board-key .booked { background: rgba(255, 164, 94, 0.4); border-left-color: #FFA45E; }
+[data-theme="dark"] .hub-tile-icon { background: color-mix(in srgb, var(--tile, #FF7A1A) 26%, #0E0E10) !important; }
+[data-theme="dark"] .hub-tile { border-top-color: transparent; }
+[data-theme="dark"] .hub-tile::before { background: var(--tile, #FF7A1A); opacity: 0.9; }
+
+/* Gradient info cards with light inline gradients (pantry quota, approval banners) */
+[data-theme="dark"] [style*="linear-gradient(135deg, #F0FDF4" i],
+[data-theme="dark"] [style*="linear-gradient(135deg, #EFF6FF" i],
+[data-theme="dark"] [style*="linear-gradient(135deg, #ECFDF5" i] { background: linear-gradient(135deg, rgba(52, 211, 120, 0.12), rgba(255, 122, 26, 0.1)) !important; }
+[data-theme="dark"] [style*="linear-gradient(135deg, #FEF3C7" i],
+[data-theme="dark"] [style*="linear-gradient(135deg, #FFFBEB" i] { background: linear-gradient(135deg, rgba(255, 176, 32, 0.15), rgba(255, 122, 26, 0.08)) !important; }
+[data-theme="dark"] [style*="color: #1D4ED8" i] { color: #FFB98A !important; }
+[data-theme="dark"] [style*="#93C5FD" i] { border-color: rgba(255, 122, 26, 0.45) !important; color: #FFC9A0 !important; }
+
+/* =========================================================================
+ * 11. Dark-mode audit fixes (Nov 2026)
+ *  - Calendar event pills: translucent accent tints instead of light pastels
+ *  - KPI numbers: near-white; color kept only where it carries meaning
+ *  - Leftover light-theme blue inline styles remapped to soft tints
+ *  - Billing matrix band: the blue band becomes ember to match the accent
+ *  - Availability timetable: free slots lifted off the black canvas
+ * ========================================================================= */
+[data-theme="dark"] .event-conf-ganga {
+  background-color: color-mix(in srgb, var(--room-ganga, #60A5FA) 16%, transparent);
+  border-color: color-mix(in srgb, var(--room-ganga, #60A5FA) 55%, transparent);
+  color: #93C5FD;
+}
+[data-theme="dark"] .event-conf-godavari {
+  background-color: color-mix(in srgb, var(--room-godavari, #4ADE80) 16%, transparent);
+  border-color: color-mix(in srgb, var(--room-godavari, #4ADE80) 55%, transparent);
+  color: #86EFAC;
+}
+[data-theme="dark"] .event-conf-yamuna {
+  background-color: color-mix(in srgb, var(--room-yamuna, #C4A1F5) 18%, transparent);
+  border-color: color-mix(in srgb, var(--room-yamuna, #C4A1F5) 55%, transparent);
+  color: #D8C7FB;
+}
+[data-theme="dark"] .event-pantry {
+  background-color: rgba(255, 176, 32, 0.16);
+  border-color: rgba(255, 176, 32, 0.55);
+  color: #FFC857;
+}
+[data-theme="dark"] .event-flagoff {
+  background-color: rgba(244, 114, 182, 0.16);
+  border-color: rgba(244, 114, 182, 0.55);
+  color: #F9A8D4;
+}
+[data-theme="dark"] .calendar-event-pill:hover { filter: brightness(1.2); }
+
+/* Leftover light-theme blues become soft accent tints */
+[data-theme="dark"] [style*="color: #2563EB" i],
+[data-theme="dark"] [style*="color:#2563EB" i] { color: #93C5FD !important; }
+
+/* KPI numbers: near-white; color kept only where it carries meaning.
+   (Must come after the generic blue remap so decorative colors lose.) */
+[data-theme="dark"] .kpi-value { color: var(--text-main) !important; }
+[data-theme="dark"] .kpi-value[style*="D97706" i] { color: #FFC857 !important; }
+[data-theme="dark"] .kpi-value[style*="059669" i] { color: #6EE7A3 !important; }
+[data-theme="dark"] .kpi-value[style*="DC2626" i] { color: #FCA5A5 !important; }
+
+/* Billing matrix: the blue super-header band becomes ember */
+[data-theme="dark"] [style*="rgba(59, 130, 246"] { background-color: rgba(255, 122, 26, 0.14) !important; }
+
+/* User table PS numbers: accent-tinted like the rest of the dark theme */
+[data-theme="dark"] .um-ps { color: #FFC9A0; }
+
+/* Availability timetable: free slots readable on black; drag range ember */
+[data-theme="dark"] .matrix-slot-pill.available {
+  background-color: rgba(52, 211, 153, 0.22);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #86EFAC;
+}
+[data-theme="dark"] .matrix-slot-pill.available:hover {
+  background-color: rgba(52, 211, 153, 0.34);
+  border-color: #86EFAC;
+}
+[data-theme="dark"] .matrix-slot-pill.range-mid {
+  background-color: rgba(255, 122, 26, 0.28) !important;
+  border-color: rgba(255, 163, 94, 0.6) !important;
+  color: #FFD9BC !important;
+}
+
+/* =========================================================================
+ * 12. KPI strip: independent glass boxes with a 3D pop (pairs with glass.js)
+ * Each KPI is its own frosted box; hovering tilts it in 3D toward the
+ * pointer and lifts it off the page. glass.js supplies --tilt-x / --tilt-y.
+ * ========================================================================= */
+.kpi-grid {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  gap: 12px;
+  overflow: visible;
+  perspective: 1000px;
+}
+.kpi-grid .kpi-card {
+  background: var(--glass-fill) !important;
+  border: 1px solid var(--glass-line) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--glass-shadow) !important;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  padding: 16px 18px;
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transform: perspective(750px)
+    rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))
+    translateY(var(--kpi-lift, 0px)) scale(var(--kpi-scale, 1));
+  /* return-to-rest uses the spring */
+  transition:
+    transform 480ms var(--spring-soft),
+    box-shadow 260ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+.kpi-grid .kpi-card.is-3d {
+  --kpi-lift: -7px;
+  --kpi-scale: 1.02;
+  box-shadow: var(--glass-shadow-lift) !important;
+  z-index: 2;
+  /* while the pointer drives the tilt, follow it tightly */
+  transition: transform 90ms ease-out, box-shadow 260ms ease;
+}
+.kpi-grid .kpi-card:hover {
+  background: var(--glass-fill-2) !important;
+}
+[data-theme="dark"] .kpi-grid .kpi-card {
+  background: var(--glass-fill) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+[data-theme="dark"] .kpi-grid .kpi-card.is-3d {
+  box-shadow: var(--glass-shadow-lift) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kpi-grid .kpi-card { transform: none; transition: none; }
+  .kpi-grid .kpi-card.is-3d { --kpi-lift: -4px; transform: none; }
+}
+
+/* 12b. KPI strip layout: always one line, tighter gap */
+.kpi-grid { display: flex !important; gap: 8px; }
+.kpi-grid .kpi-card { flex: 1 1 0; min-width: 0; }
+@media (max-width: 900px) {
+  .kpi-grid { flex-wrap: wrap; }
+  .kpi-grid .kpi-card { flex: 1 1 44%; }
+}
+
+/* =========================================================================
+ * 13. 3D effects: module hub tiles, conference room cards, primary buttons
+ * Shares the tilt engine of section 12 (glass.js drives --tilt-x/--tilt-y).
+ * ========================================================================= */
+@media (prefers-reduced-motion: no-preference) {
+
+  /* ---- 1. Module hub tiles: tilt + icon rises off the face ---- */
+  .hub-grid { perspective: 1100px; }
+  .hub-tile {
+    transform-style: preserve-3d;
+    will-change: transform;
+    transform: perspective(800px)
+      rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))
+      translateY(var(--t3-lift, 0px)) scale(var(--t3-scale, 1));
+    transition:
+      transform 480ms var(--spring-soft),
+      box-shadow 300ms ease,
+      background-color 220ms ease,
+      border-color 220ms ease;
+  }
+  .hub-tile.is-3d {
+    --t3-lift: -6px;
+    --t3-scale: 1.015;
+    box-shadow: var(--glass-shadow-lift) !important;
+    z-index: 2;
+    transition: transform 90ms ease-out, box-shadow 300ms ease;
+  }
+  .hub-tile .hub-tile-icon,
+  .hub-tile .hub-tile-go { transition: transform 320ms var(--spring-soft); }
+  .hub-tile.is-3d .hub-tile-icon { transform: translateZ(24px); }
+  .hub-tile.is-3d .hub-tile-go { transform: translateZ(12px); }
+
+  /* ---- 2. Conference room cards: hover tilt; selected feels pressed-in ---- */
+  .room-selection-grid { perspective: 1000px; }
+  .room-card-selector {
+    transform-style: preserve-3d;
+    will-change: transform;
+    transform: perspective(750px)
+      rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))
+      translateY(var(--t3-lift, 0px)) scale(var(--t3-scale, 1));
+    transition:
+      transform 480ms var(--spring-soft),
+      box-shadow 240ms ease,
+      background-color 200ms ease,
+      border-color 200ms ease;
+  }
+  .room-card-selector.is-3d {
+    --t3-lift: -5px;
+    --t3-scale: 1.012;
+    z-index: 2;
+    transition: transform 90ms ease-out, box-shadow 240ms ease;
+  }
+  /* the chosen room: a simple, clean pop (no perspective tilt) */
+  .room-card-selector.selected {
+    --t3-lift: 0px; --t3-scale: 1.02;
+    transform: translateY(-6px) scale(1.02) !important;
+    box-shadow:
+      0 0 0 3px rgba(11, 87, 208, 0.15),
+      0 10px 18px -10px rgba(19, 28, 43, 0.3) !important;
+    transition: transform 260ms var(--spring-soft), box-shadow 220ms ease, background-color 200ms ease;
+    z-index: 3;
+  }
+  [data-theme="dark"] .room-card-selector.selected {
+    box-shadow:
+      0 0 0 3px rgba(255, 122, 26, 0.35),
+      0 10px 20px -10px rgba(0, 0, 0, 0.8) !important;
+  }
+
+  /* ---- 3. Primary buttons: rise off the page, press like a key ----
+     (hero amber CTA excluded — it has its own hover treatment) */
+  .btn-primary:not(#dashboardView .page-header .btn-primary) {
+    transform: perspective(500px) translateZ(0);
+    transition: transform var(--spring-snappy-dur) var(--spring-snappy), box-shadow 240ms ease, background-color 160ms ease;
+  }
+  .btn-primary:not(#dashboardView .page-header .btn-primary):hover:not(:disabled) {
+    transform: perspective(500px) translateZ(10px) translateY(-1px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 14px 26px -10px rgba(23, 76, 134, 0.75);
+  }
+  .btn-primary:not(#dashboardView .page-header .btn-primary):active:not(:disabled) {
+    transform: perspective(500px) translateZ(-4px) scale(0.97);
+    transition-duration: 80ms;
+  }
+  [data-theme="dark"] .btn-primary:hover:not(:disabled) {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 14px 28px -10px rgba(255, 106, 0, 0.75);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub-tile, .room-card-selector { transform: none; }
+  .room-card-selector.selected { transform: none; }
+}
+
+/* =========================================================================
+ * 14. 3D effects round 2: slot pills, stepper, modals/drawers,
+ *     theme-switch coin flip, toasts dealt toward you
+ * ========================================================================= */
+@media (prefers-reduced-motion: no-preference) {
+
+  /* ---- 3. Availability timetable pills: hover lift, pressed-in click,
+          selection floats above the board ---- */
+  .matrix-slot-pill.available:hover {
+    transform: perspective(600px) translateZ(12px) scale(1.05);
+  }
+  .matrix-slot-pill:active:not(.booked):not(.range-single):not(.range-start):not(.range-end):not(.range-mid) {
+    transform: perspective(600px) translateZ(-4px) scale(0.95);
+    transition-duration: 80ms;
+  }
+  .matrix-slot-pill.range-single,
+  .matrix-slot-pill.range-start,
+  .matrix-slot-pill.range-end,
+  .matrix-slot-pill.range-mid {
+    transform: perspective(600px) translateZ(10px);
+  }
+
+  /* ---- 4. Wizard stepper: steps lean toward you as you progress ---- */
+  .step-number {
+    transition:
+      transform 360ms var(--spring-soft),
+      background-color 240ms ease, border-color 240ms ease, color 240ms ease;
+  }
+  .step-item.completed .step-number {
+    transform: perspective(300px) rotateX(-14deg);
+  }
+  .step-item.active .step-number {
+    transform: perspective(300px) rotateX(-6deg) translateZ(5px) scale(1.06);
+  }
+
+  /* ---- 5. Modals open toward you; drawers swing in on a right hinge ---- */
+  .modal-overlay, .drawer-overlay { perspective: 1100px; }
+  @keyframes glass-pop-3d {
+    from { opacity: 0; transform: translateY(30px) rotateX(-9deg) scale(0.94); }
+    to   { opacity: 1; transform: none; }
+  }
+  .modal-overlay.active .modal-dialog {
+    animation: glass-pop-3d var(--spring-bouncy-dur) var(--spring-bouncy) both;
+    transform-origin: center bottom;
+  }
+  @keyframes glass-drawer-3d {
+    from { transform: translateX(100%) rotateY(-12deg); }
+    to   { transform: translateX(0) rotateY(0deg); }
+  }
+  .drawer-panel.open {
+    animation: glass-drawer-3d 460ms var(--spring-soft) backwards;
+    transform-origin: right center;
+  }
+
+  /* ---- 8. Toasts: dealt toward you from below the screen edge.
+          fill-mode backwards (not both) so the JS exit fade still wins ---- */
+  #toastContainer { perspective: 900px; }
+  @keyframes glass-toast-3d {
+    from { opacity: 0; transform: translateY(46px) rotateX(-16deg) scale(0.9); }
+    to   { opacity: 1; transform: none; }
+  }
+  .toast {
+    animation: glass-toast-3d var(--spring-bouncy-dur) var(--spring-bouncy) backwards !important;
+    transform-origin: center top;
+  }
+}
+
+/* ---- 7. Theme switch: the thumb does a coin flip between sun and moon ----
+   (safe for reduced-motion: same transition it already had, just longer path) */
+.theme-switch { perspective: 420px; }
+.theme-switch[aria-checked="true"] .ts-thumb {
+  transform: translateX(31px) rotateY(360deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .matrix-slot-pill.available:hover,
+  .matrix-slot-pill.range-single, .matrix-slot-pill.range-start,
+  .matrix-slot-pill.range-end, .matrix-slot-pill.range-mid { transform: none; }
+  .step-item .step-number { transform: none; transition: none; }
+  .theme-switch[aria-checked="true"] .ts-thumb { transform: translateX(31px); }
+}
+
+/* =========================================================================
+ * 15. Sign-out: one calm cross-dissolve. Everything on screen (sidebar,
+ *     navbar, content, open hub) fades away together as a single layer -
+ *     no swings, no sinks - and the login screen fades gently back in.
+ * ========================================================================= */
+@media (prefers-reduced-motion: no-preference) {
+  body.signing-out #appSidebar,
+  body.signing-out .app-main,
+  body.signing-out .app-navbar,
+  body.signing-out .module-hub.is-open {
+    animation: signout-fade 420ms cubic-bezier(0.33, 0, 0.2, 1) forwards;
+    pointer-events: none;
+  }
+  @keyframes signout-fade {
+    from { opacity: 1; }
+    to   { opacity: 0; }
+  }
+
+  /* The login screen fades gently back in */
+  body.just-logged-out #loginView {
+    animation: signout-login-in 460ms cubic-bezier(0.33, 0, 0.2, 1) both;
+  }
+  @keyframes signout-login-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: none; }
+  }
+  /* Signing out from the hub: the app behind the hub is hidden the moment
+     the exit starts, so the dissolving hub reveals only the background -
+     never the dashboard underneath (the "logout from hub shows the
+     dashboard" bug). The hub covers the screen fully, so this is invisible.
+     Keyed on signout-from-hub (set in boot.js and kept until the next
+     sign-in) rather than hub-open, which is removed mid-sequence when the
+     hub closes - that would restart the base fade and re-reveal the app. */
+  body.signing-out.signout-from-hub #appSidebar,
+  body.signing-out.signout-from-hub .app-navbar,
+  body.signing-out.signout-from-hub .app-main {
+    animation: none !important;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.signing-out #appSidebar,
+  body.signing-out .app-main,
+  body.signing-out .app-navbar,
+  body.signing-out .module-hub.is-open { animation: none; }
+}
+
+/* =========================================================================
+ * 16. Section headers: frosted glass plates
+ * The dashboard keeps its navy command-deck hero; every other section gets
+ * the same frosted plate as the KPI boxes, so the whole app reads as one
+ * family of glass surfaces instead of glass-with-flat-headers.
+ * ========================================================================= */
+.view-panel .page-header:not(#dashboardView .page-header) {
+  position: relative;
+  padding: 20px 24px;
+  margin-bottom: 22px;
+  border-radius: var(--radius-xl);
+  background-color: var(--glass-fill) !important;
+  border: 1px solid var(--glass-line) !important;
+  box-shadow: var(--glass-shadow) !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  overflow: hidden;
+}
+/* the light that catches the top-left corner of the plate */
+.view-panel .page-header:not(#dashboardView .page-header)::after {
+  content: "";
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 44%);
+}
+[data-theme="dark"] .view-panel .page-header:not(#dashboardView .page-header)::after {
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0) 46%);
+}
+.view-panel .page-header:not(#dashboardView .page-header) .page-title,
+.view-panel .page-header:not(#dashboardView .page-header) .page-title-group,
+.view-panel .page-header:not(#dashboardView .page-header) .page-subtitle,
+.view-panel .page-header:not(#dashboardView .page-header) .page-actions { position: relative; z-index: 1; }
+
+/* =========================================================================
+ * 17. 3D round 3: every card grid, the sidebar swing, login parallax
+ * ========================================================================= */
+@media (prefers-reduced-motion: no-preference) {
+
+  /* ---- 1. Every card surface tilts like the KPI boxes do ----
+     These cards also play an entrance animation (`lt-child-in ... both`).
+     A finished animation with fill:both keeps its last keyframe, and
+     animations outrank normal author styles - so the frozen
+     `transform: none` would swallow every 3D transform below.
+     `backwards` keeps the staggered entrance but releases the card the
+     moment it lands. */
+  .quick-action-card, .df-type-card, .pantry-item-card, .meal-card,
+  .odc-package-card, .shop-round-card, .review-tile {
+    animation-fill-mode: backwards !important;
+  }
+  .quick-action-card, .df-type-card, .pantry-item-card, .meal-card,
+  .odc-package-card, .shop-round-card {
+    transform-style: preserve-3d;
+    will-change: transform;
+    transform: perspective(800px)
+      rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))
+      translateY(var(--t3-lift, 0px)) scale(var(--t3-scale, 1));
+    transition:
+      transform 480ms var(--spring-soft),
+      box-shadow 300ms ease,
+      background-color 220ms ease,
+      border-color 220ms ease;
+  }
+  .quick-action-card.is-3d, .df-type-card.is-3d, .pantry-item-card.is-3d,
+  .meal-card.is-3d, .odc-package-card.is-3d, .shop-round-card.is-3d {
+    --t3-lift: -6px;
+    --t3-scale: 1.02;
+    box-shadow: var(--glass-shadow-lift) !important;
+    z-index: 2;
+    transition: transform 90ms ease-out, box-shadow 300ms ease;
+  }
+  /* the icon lifts off the card face */
+  .quick-action-icon, .pantry-icon, .meal-card-title, .df-type-card > svg {
+    transition: transform 320ms var(--spring-soft);
+  }
+  .quick-action-card.is-3d .quick-action-icon { transform: translateZ(20px); }
+  .df-type-card.is-3d > svg { transform: translateZ(18px); }
+  .pantry-item-card.is-3d .pantry-icon { transform: translateZ(16px); }
+  .meal-card.is-3d .meal-card-title { transform: translateZ(14px); }
+
+  /* pantry cards carry an inline transition, so ours has to win */
+  .pantry-item-card {
+    transition: transform 480ms var(--spring-soft), box-shadow 300ms ease,
+                background-color 220ms ease, border-color 220ms ease, opacity 200ms ease !important;
+  }
+  .pantry-item-card.is-3d {
+    transition: transform 90ms ease-out, box-shadow 300ms ease, background-color 220ms ease !important;
+  }
+
+  /* ---- 2. Sidebar: the mobile drawer swings in on a hinge ---- */
+  @keyframes drawer-swing {
+    from { transform: perspective(1100px) translateX(-100%) rotateY(-26deg); }
+    to   { transform: perspective(1100px) translateX(0) rotateY(0deg); }
+  }
+  @media (max-width: 1024px) {
+    .app-sidebar.open { animation: drawer-swing 460ms var(--spring-soft) both; transform-origin: right center; }
+  }
+
+  /* ---- 3. (login screen parallax removed) ---- */
+}
+/* (the no-preference block opened at the top of section 17 is closed above;
+   this reduce fallback sits at the top level so it can actually match) */
+@media (prefers-reduced-motion: reduce) {
+  .quick-action-card, .df-type-card, .pantry-item-card, .meal-card,
+  .odc-package-card, .shop-round-card { transform: none !important; transition: none !important; }
+  .app-sidebar.open { animation: none !important; }
+}
+
+/* =========================================================================
+ * 19. 3D round 4: notification cascade, tab tilt, table-row lift,
+ *     badge/status land, sidebar press, header-plate tilt, picker pop
+ * ========================================================================= */
+@media (prefers-reduced-motion: no-preference) {
+
+  /* ---- 1. Notification rows: dealt to you like a stack of cards ----
+     Each row pops in at a different depth (translateZ) and its own delay,
+     so opening the dropdown deals the stack toward the reader. */
+  @keyframes notif-deal-3d {
+    from { opacity: 0; transform: perspective(700px) rotateX(-14deg) translateZ(var(--nd-z, 20px)) translateY(10px); }
+    to   { opacity: 1; transform: none; }
+  }
+  .notifications-dropdown.active .notif-item {
+    animation: notif-deal-3d 540ms var(--spring-soft) calc(var(--nd-i, 0) * 55ms) backwards;
+    transform-origin: top center;
+  }
+  .notifications-dropdown.active .notif-item:nth-child(1) { --nd-i: 0; --nd-z: 26px; }
+  .notifications-dropdown.active .notif-item:nth-child(2) { --nd-i: 1; --nd-z: 20px; }
+  .notifications-dropdown.active .notif-item:nth-child(3) { --nd-i: 2; --nd-z: 14px; }
+  .notifications-dropdown.active .notif-item:nth-child(4) { --nd-i: 3; --nd-z: 8px; }
+  .notifications-dropdown.active .notif-item:nth-child(5) { --nd-i: 4; --nd-z: 3px; }
+  .notifications-dropdown.active .notif-item:nth-child(n+6) { --nd-i: 5; --nd-z: 0px; }
+
+  /* the dropdown panel itself swings open toward you */
+  @keyframes dropdown-3d-open {
+    from { opacity: 0; transform: perspective(900px) rotateX(-7deg) translateY(-6px) scale(0.97); }
+    to   { opacity: 1; transform: none; }
+  }
+  .notifications-dropdown.active {
+    animation: dropdown-3d-open var(--spring-soft-dur) var(--spring-soft) both;
+    transform-origin: top right;
+  }
+
+  /* ---- 2. Active tab leans forward over its pill (stepper trick) ---- */
+  .um-tab, .fb-tab, .view-toggle-btn, .glass-seg .btn {
+    transition: transform 320ms var(--spring-soft), background-color 160ms ease,
+                color 160ms ease, box-shadow 200ms ease;
+  }
+  .um-tabs .um-tab.active, .df-tabs .um-tab.active, .fb-tab.is-active, .fb-tab.active,
+  .calendar-view-toggle .view-toggle-btn.active, .glass-seg .btn.active {
+    transform: perspective(450px) rotateX(-9deg) translateZ(7px);
+  }
+
+  /* ---- 3. Table rows: pick a card off the table (1px lift + shadow) ----
+     Blink ignores transform/box-shadow on <tr>, so the lift is applied to the
+     row cells; their shadows run together and read as one row shadow. */
+  .data-table tbody td, .um-table tbody td {
+    transition: transform 200ms var(--spring-soft), box-shadow 200ms ease,
+                background-color 180ms ease;
+  }
+  .data-table tbody tr:hover td, .um-table tbody tr:hover td {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 7px -3px rgba(19, 28, 43, 0.22);
+  }
+  [data-theme="dark"] .data-table tbody tr:hover td,
+  [data-theme="dark"] .um-table tbody tr:hover td {
+    box-shadow: 0 3px 8px -3px rgba(0, 0, 0, 0.6);
+  }
+
+  /* ---- 4. Status pills: a change lands on the row, hover pops it off ----
+     The lt-pop entrance uses fill: both, which would freeze transform: none
+     and block the hover pop forever - pills get backwards instead. */
+  .status-pill { animation-fill-mode: backwards !important; }
+  .status-pill { transition: transform 240ms var(--spring-soft), box-shadow 200ms ease; }
+  .status-pill:hover { transform: perspective(260px) translateZ(10px) scale(1.05); }
+  @keyframes pill-land-3d {
+    0%   { opacity: 0; transform: perspective(260px) rotateX(-80deg) translateZ(-18px); }
+    55%  { opacity: 1; transform: perspective(260px) rotateX(10deg) translateZ(14px); }
+    100% { opacity: 1; transform: perspective(260px) rotateX(0deg) translateZ(0px); }
+  }
+  .status-pill.fx-status-flip { animation: pill-land-3d 520ms var(--spring-bouncy) both; }
+  .status-pill.fx-status-good { animation: pill-land-3d 520ms var(--spring-bouncy) both, fx-glow-good 1100ms ease-out 200ms; }
+  .status-pill.fx-status-bad  { animation: pill-land-3d 440ms var(--spring-bouncy) both, lt-shake 420ms var(--ease-out) 380ms, fx-glow-bad 1100ms ease-out 200ms; }
+
+  /* unread bell badge: the count pops off the bell */
+  @keyframes badge-3d-bump {
+    0%   { transform: scale(0); }
+    60%  { transform: perspective(200px) translateZ(16px) scale(1.3); }
+    100% { transform: none; }
+  }
+  #notifBadge.fx-bump { animation: badge-3d-bump 420ms var(--spring-bouncy) both; }
+
+  /* ---- 5. Sidebar items: press into the board, icon leans toward you ---- */
+  .nav-item:active {
+    transform: perspective(420px) translateZ(-5px) scale(0.985);
+    transition-duration: 90ms;
+  }
+  .nav-item .nav-icon { transition: transform 300ms var(--spring-soft); }
+  .nav-item:hover .nav-icon { transform: perspective(260px) rotateX(-14deg) translateZ(7px); }
+
+  /* ---- 7. Date/time pickers pop open toward you from their trigger ---- */
+  @keyframes picker-3d-open {
+    from { opacity: 0; transform: perspective(600px) rotateX(-12deg) translateY(-8px) scale(0.96); }
+    to   { opacity: 1; transform: none; }
+  }
+  .dp-popup, .tp-popup {
+    animation: picker-3d-open var(--spring-snappy-dur) var(--spring-snappy) both;
+    transform-origin: top center;
+  }
+  /* the popups animate through their own classes - out-rank those too,
+     but leave tp-anim-out / close animations alone */
+  .dp-popup.dp-anim-in, .tp-popup.tp-anim-in {
+    animation: picker-3d-open var(--spring-snappy-dur) var(--spring-snappy) both;
+    transform-origin: top center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notifications-dropdown.active, .notifications-dropdown.active .notif-item,
+  .um-tabs .um-tab.active, .df-tabs .um-tab.active, .fb-tab.is-active, .fb-tab.active,
+  .calendar-view-toggle .view-toggle-btn.active, .glass-seg .btn.active,
+  .data-table tbody td, .um-table tbody td, .status-pill, #notifBadge.fx-bump,
+  .nav-item, .nav-item .nav-icon,
+  .dp-popup, .tp-popup {
+    transform: none !important; transition: none !important; animation: none !important;
+  }
+  .data-table tbody tr:hover td, .um-table tbody tr:hover td, .status-pill:hover { transform: none !important; }
+}
+
+/* =========================================================================
+ * 20. Login <-> app transition: after a successful sign-in the login screen
+ *     fades away gently and the module hub rises to meet the user.
+ *     (body.logging-in is set by login.js just before it hides the screen.)
+ * ========================================================================= */
+@media (prefers-reduced-motion: no-preference) {
+  body.logging-in #loginView {
+    animation: login-exit 440ms cubic-bezier(0.33, 0, 0.2, 1) forwards;
+    pointer-events: none;
+  }
+  @keyframes login-exit {
+    0%   { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: scale(0.99); }
+  }
+
+  /* the hub rises gently to meet the user (:not(.is-leaving) keeps the
+     existing hub-out close animation working) */
+  .module-hub.is-open:not(.is-leaving) {
+    animation: glass-hub-in 480ms cubic-bezier(0.33, 0, 0.2, 1) both;
+    transform-origin: 50% 100%;
+  }
+  @keyframes glass-hub-in {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: none; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.logging-in #loginView { animation: none; }
+  .module-hub.is-open:not(.is-leaving) { animation: none; }
+}
+
+/* =========================================================================
+ * 21. Theme switch: one composited circular reveal from the switch.
+ *     The palette itself is swapped instantly (html.theme-swap, no
+ *     per-element transitions - that was the lag); this turns the visual
+ *     change into a ripple of the new theme expanding out of the toggle.
+ *     Supported browsers: View Transitions API (Chromium/Edge).
+ *     Others: instant swap + the cheap .theme-ripple glow below.
+ * ========================================================================= */
+::view-transition-old(root),
+::view-transition-new(root) {
+  /* no default cross-fade: glass.js drives a clip-path circle instead */
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Fallback / decorative ripple (composited transform + opacity only) */
+.theme-ripple {
+  position: fixed;
+  z-index: 9999;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 140, 50, 0.38) 0%, rgba(255, 170, 40, 0.18) 45%, rgba(255, 170, 40, 0) 70%);
+  animation: theme-ripple-out 740ms cubic-bezier(0.33, 0, 0.2, 1) forwards;
+}
+@keyframes theme-ripple-out {
+  from { transform: scale(0); opacity: 1; }
+  to   { transform: scale(230); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-ripple { animation: none; opacity: 0; }
+}
+
+/* =========================================================================
+ * 22. Custom select dropdowns (lt-dd).
+ *     Every <select> is rebuilt as a glass trigger + a floating option
+ *     panel (the native OS popup cannot be styled). The native select
+ *     stays in the DOM, hidden, as the source of truth.
+ * ========================================================================= */
+.lt-dd { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; }
+
+.lt-dd-native {
+  position: absolute !important; width: 1px !important; height: 1px !important;
+  opacity: 0 !important; pointer-events: none !important;
+  border: 0 !important; padding: 0 !important; margin: 0 !important;
+}
+
+.lt-dd-trigger {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; text-align: left;
+  font-family: inherit; font-size: 0.9rem; color: var(--text-main);
+  background-color: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(19, 28, 43, 0.12); border-radius: var(--radius-md, 10px);
+  padding: 9px 12px;
+  box-shadow: inset 0 1px 2px rgba(19, 28, 43, 0.06);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: box-shadow var(--spring-snappy-dur, 200ms) var(--spring-snappy, ease), border-color 160ms ease, background-color 160ms ease;
+}
+.lt-dd-trigger:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.85);
+  border-color: rgba(19, 28, 43, 0.22);
+}
+.lt-dd-trigger:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(47, 109, 182, 0.18), inset 0 1px 2px rgba(19, 28, 43, 0.04);
+}
+/* open state = same ring as :focus, so clicking reads as focus */
+.lt-dd.is-open .lt-dd-trigger {
+  border-color: var(--primary);
+  background-color: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 4px rgba(47, 109, 182, 0.18), inset 0 1px 2px rgba(19, 28, 43, 0.04);
+}
+.lt-dd-trigger:disabled { opacity: 0.55; cursor: not-allowed; }
+.lt-dd-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-dd-chevron { flex: none; display: inline-flex; color: var(--text-muted); transition: transform 240ms var(--spring-snappy, ease); }
+.lt-dd.is-open .lt-dd-chevron { transform: rotate(180deg); }
+
+/* floating option panel (appended to <body>, fixed-positioned) */
+.lt-dd-panel {
+  position: fixed; z-index: 4000; min-width: 160px; padding: 6px;
+  border-radius: 12px;
+  background-color: var(--glass-fill-strong, rgba(255, 255, 255, 0.92));
+  border: 1px solid var(--glass-line, rgba(19, 28, 43, 0.12));
+  -webkit-backdrop-filter: var(--glass-blur-strong, blur(14px)); backdrop-filter: var(--glass-blur-strong, blur(14px));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 18px 44px -14px rgba(14, 30, 56, 0.38), 0 4px 12px -4px rgba(14, 30, 56, 0.14);
+  overflow-y: auto; overscroll-behavior: contain;
+  opacity: 0; pointer-events: none;
+  transform: translateY(-5px) scale(0.97);
+  transform-origin: top center;
+  transition: opacity 170ms ease, transform 200ms cubic-bezier(0.3, 1.25, 0.45, 1);
+}
+.lt-dd-panel.flip { transform-origin: bottom center; transform: translateY(5px) scale(0.97); }
+.lt-dd-panel.open { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
+
+.lt-dd-option {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; border-radius: 8px;
+  font-size: 0.87rem; color: var(--text-main);
+  cursor: pointer; user-select: none;
+  transition: background-color 130ms ease;
+}
+.lt-dd-option:hover, .lt-dd-option.is-focused { background-color: rgba(47, 109, 182, 0.1); }
+.lt-dd-option.is-selected {
+  background-color: rgba(47, 109, 182, 0.14);
+  color: var(--primary); font-weight: 600;
+}
+.lt-dd-option.is-disabled { opacity: 0.45; cursor: default; }
+.lt-dd-optlabel { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-dd-check { margin-left: auto; flex: none; opacity: 0; transform: scale(0.6); transition: opacity 150ms ease, transform 180ms var(--spring-snappy, ease); }
+.lt-dd-option.is-selected .lt-dd-check { opacity: 1; transform: scale(1); }
+
+/* dark theme */
+[data-theme="dark"] .lt-dd-trigger {
+  background-color: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--text-main);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+[data-theme="dark"] .lt-dd-trigger:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.26);
+}
+[data-theme="dark"] .lt-dd.is-open .lt-dd-trigger {
+  background-color: rgba(255, 255, 255, 0.13);
+  box-shadow: 0 0 0 4px rgba(120, 170, 255, 0.2), inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+[data-theme="dark"] .lt-dd-trigger:focus-visible { box-shadow: 0 0 0 4px rgba(120, 170, 255, 0.2), inset 0 1px 2px rgba(0, 0, 0, 0.3); }
+[data-theme="dark"] .lt-dd-panel {
+  background-color: rgba(24, 25, 30, 0.96);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 44px -14px rgba(0, 0, 0, 0.6), 0 4px 12px -4px rgba(0, 0, 0, 0.35);
+}
+[data-theme="dark"] .lt-dd-option:hover, [data-theme="dark"] .lt-dd-option.is-focused { background-color: rgba(255, 255, 255, 0.08); }
+[data-theme="dark"] .lt-dd-option.is-selected { background-color: rgba(120, 170, 255, 0.16); color: #A7C7F0; }
+[data-theme="dark"] .lt-dd-chevron { color: rgba(255, 255, 255, 0.55); }
+
+/* panel scrollbar */
+.lt-dd-panel::-webkit-scrollbar { width: 8px; }
+.lt-dd-panel::-webkit-scrollbar-thumb { background: rgba(19, 28, 43, 0.18); border-radius: 8px; }
+[data-theme="dark"] .lt-dd-panel::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lt-dd-panel, .lt-dd-chevron, .lt-dd-option, .lt-dd-check { transition: none !important; }
+}

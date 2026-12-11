@@ -6,14 +6,16 @@ Users log in with their PS number and domain password.
 * Production: the credentials are verified by binding to the domain
   controller over LDAP. The PS number is tried against each configured domain
   (ltdic, ltsb); the first domain that accepts the password wins.
-* The user must already have an account in the Employee Master Register
-  (created by an Admin). Nobody is registered automatically at login.
+* A person the domain accepts and who has no portal account yet gets one automatically (role EMPLOYEE, name and
+  e-mail from the directory). Switch off with AUTO_CREATE_DOMAIN_USERS=false to require an Admin to add people first.
 * The name, email and location stored in the directory are returned with the
   login so the first-login profile screen can show them.
-* Fallback: when NO domain server can be reached, a user may log in with the
-  local password stored for their account (set by an Admin, or saved from their
-  last successful domain login). A wrong password from the domain is never
-  overridden by the local one. Switch off with LOCAL_FALLBACK=false.
+* Sign-in order: the domain is ALWAYS asked first. If it accepts the password, that is the login. If the domain
+  does not know the PS number / refuses the password (LOCAL_AFTER_DOMAIN_REJECT, on by default) or cannot be reached,
+  the password stored (hashed) in the database for that account is tried instead. That local password is set by an
+  Admin in User Management, or comes from BOOTSTRAP_ADMIN_PASSWORD for the first Super Admin. A person with no local
+  password can only sign in through the domain. Switch the fallback off with LOCAL_FALLBACK=false, or restrict it to
+  "domain unreachable" with LOCAL_AFTER_DOMAIN_REJECT=false.
 * Development (MODE=development): the password is NOT checked; the PS number
   only has to exist in the Employee Master Register. Never use in production.
 """
@@ -136,6 +138,12 @@ def _open_connection(uri, user_principal, password):
     )
 
 
+def _reason(ex):
+    """A short, password-free description of why a directory call failed, for the log."""
+    text = ' '.join(str(ex).split())
+    return f"{ex.__class__.__name__}: {text[:300]}" if text else ex.__class__.__name__
+
+
 def _ldap_lookup(username, password, domain):
     """Verify the password against one domain.
 
@@ -148,13 +156,16 @@ def _ldap_lookup(username, password, domain):
     principal = f"{username.lower()}@{domain['name']}.com"
     try:
         conn = _open_connection(domain['uri'], principal, password)
-    except (LDAPBindError, LDAPPasswordIsMandatoryError):
+    except (LDAPBindError, LDAPPasswordIsMandatoryError) as ex:
+        # The reason matters when sign-in fails: for Active Directory the "data 52e" / "data 525" part of the message tells a
+        # wrong password from an unknown account, a locked or expired account, etc. (the password itself is never in it).
+        logger.warning("LDAP %s refused the login for %s as %s: %s", domain['name'], username, principal, _reason(ex))
         return 'bad_credentials', None
     except LDAPException as ex:
-        logger.warning("LDAP %s unreachable: %s", domain['name'], ex.__class__.__name__)
+        logger.warning("LDAP %s could not be used (%s): %s", domain['name'], domain['uri'], _reason(ex))
         return 'unreachable', None
     except Exception as ex:  # socket / DNS errors
-        logger.warning("LDAP %s error: %s", domain['name'], ex.__class__.__name__)
+        logger.warning("LDAP %s could not be reached (%s): %s", domain['name'], domain['uri'], _reason(ex))
         return 'unreachable', None
 
     try:
@@ -241,6 +252,56 @@ def _local_fallback(ps_number, password, conn):
 
 
 # -----------------------------------------------------------------------------
+# First domain login: the account is created from the directory
+# -----------------------------------------------------------------------------
+def auto_create_enabled():
+    """A person the domain has just accepted gets a portal account automatically (role EMPLOYEE), as the earlier portal did.
+    Set AUTO_CREATE_DOMAIN_USERS=false to require an Admin to add people first."""
+    return os.environ.get('AUTO_CREATE_DOMAIN_USERS', 'true').strip().lower() in ('true', '1', 'yes')
+
+
+def _auto_create_domain_user(ps_number, profile, conn):
+    """Create the account for a PS number the domain accepted, and return it (None when that is not allowed).
+
+    Only reached after the domain has verified the password, so the person is who they say they are. They become an
+    EMPLOYEE; an Admin can change the role later. Name and e-mail come from the directory; the first-login profile
+    screen lets them confirm both and choose their site. A person an Admin deactivated or deleted is never re-created.
+    """
+    if not conn or not auto_create_enabled():
+        return None
+    existing = conn.execute("SELECT 1 FROM users WHERE UPPER(employee_id) = UPPER(?)", (ps_number,)).fetchone()
+    if existing:
+        return None                      # present but switched off by an Admin: that decision stands
+    role = conn.execute("SELECT id FROM roles WHERE name = 'EMPLOYEE'").fetchone()
+    if not role:
+        return None
+    wanted_dept = os.environ.get('AUTO_CREATE_DEFAULT_DEPARTMENT', '').strip()
+    dept = None
+    if wanted_dept:
+        dept = conn.execute("SELECT id FROM departments WHERE LOWER(department_name) = LOWER(?) OR LOWER(department_code) = LOWER(?)",
+                            (wanted_dept, wanted_dept)).fetchone()
+    if not dept:
+        dept = conn.execute("SELECT id FROM departments ORDER BY id LIMIT 1").fetchone()
+    name = normalize_name((profile or {}).get('name')) or ps_number
+    email = ((profile or {}).get('email') or suggest_email(name) or f"{ps_number.lower()}@{EMAIL_DOMAIN}").strip().lower()
+    if conn.execute("SELECT 1 FROM users WHERE LOWER(email) = ?", (email,)).fetchone():
+        email = f"{ps_number.lower()}@{EMAIL_DOMAIN}"          # the directory's address is already taken: stay unique
+        if conn.execute("SELECT 1 FROM users WHERE LOWER(email) = ?", (email,)).fetchone():
+            return None
+    try:
+        conn.execute(
+            "INSERT INTO users (employee_id, name, email, department_id, designation, role_id, is_active, profile_completed) "
+            "VALUES (?, ?, ?, ?, 'Staff', ?, 1, 0)",
+            (ps_number, name, email, dept['id'] if dept else None, role['id']))
+        conn.commit()
+    except Exception as ex:
+        logger.warning("Could not create the account for %s: %s", ps_number, _reason(ex))
+        return None
+    logger.info("Created a portal account for %s from the domain directory (role EMPLOYEE)", ps_number)
+    return _find_registered_user(ps_number, conn)
+
+
+# -----------------------------------------------------------------------------
 # Public entry point
 # -----------------------------------------------------------------------------
 def authenticate_user(ps_number, password, domain=None, conn=None):
@@ -294,6 +355,10 @@ def authenticate_user(ps_number, password, domain=None, conn=None):
 
     user = _find_registered_user(identifier, conn)
     if not user:
+        user = _auto_create_domain_user(identifier, profile, conn)
+    if not user:
+        logger.warning("Domain login for %s succeeded, but that PS number is not an active user in the portal "
+                       "(automatic account creation is off or the account was switched off by an Admin)", identifier)
         return False, NOT_REGISTERED_MSG, "LDAP"
 
     _remember_domain_password(user, password, conn)

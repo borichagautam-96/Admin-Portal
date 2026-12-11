@@ -69,6 +69,7 @@ const ReportsComponent = {
   containerId: 'reportsView',
   reportData: null,
   billingFilter: '',
+  tab: 'billing',          // 'billing' (the billing matrix) | 'analytics' (charts)
 
   async init() {
     State.subscribe('viewChanged', (data) => {
@@ -78,11 +79,35 @@ const ReportsComponent = {
     });
   },
 
+  // The two tabs share this bar; each view draws it at the top.
+  renderTabs() {
+    const billingOn = this.tab !== 'analytics';
+    return `
+      <div class="an-tabs" role="group" aria-label="Report type">
+        <button type="button" class="btn btn-secondary btn-sm ${billingOn ? 'active' : ''}" aria-pressed="${billingOn ? 'true' : 'false'}" data-onclick="ReportsComponent.setTab('billing')">Billing matrix</button>
+        <button type="button" class="btn btn-secondary btn-sm ${billingOn ? '' : 'active'}" aria-pressed="${billingOn ? 'false' : 'true'}" data-onclick="ReportsComponent.setTab('analytics')">Analytics</button>
+      </div>
+    `;
+  },
+
+  setTab(tab) {
+    const next = tab === 'analytics' ? 'analytics' : 'billing';
+    if (next === this.tab) return;
+    this.tab = next;
+    this.render();
+  },
+
   async render() {
     const container = document.getElementById(this.containerId);
     if (!container) return;
 
+    if (this.tab === 'analytics' && window.AnalyticsComponent) {
+      await window.AnalyticsComponent.render(container);
+      return;
+    }
+
     container.innerHTML = `
+      ${this.renderTabs()}
       <div class="page-header">
         <div class="page-title-group">
           <h1 class="page-title">Executive Reports & Billing Analytics</h1>
@@ -165,8 +190,8 @@ const ReportsComponent = {
 
           <div class="kpi-card">
             <span class="kpi-label">SLA Compliance Rate</span>
-            <div class="kpi-value" style="color: #059669;">${esc(sla.sla_met_pct || 94.2)}%</div>
-            <span class="kpi-subtext">Avg Response: ${esc(sla.avg_response_mins || 24)} mins</span>
+            <div class="kpi-value" style="color: #059669;">${esc(sla.sla_met_pct != null ? sla.sla_met_pct + '%' : '—')}</div>
+            <span class="kpi-subtext">Avg Response: ${esc(sla.avg_response_mins != null ? sla.avg_response_mins + ' mins' : '—')}</span>
           </div>
         </div>
 
